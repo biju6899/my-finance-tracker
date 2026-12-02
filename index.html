@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Finance Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- LOGIN / SIGNUP VIEW -->
+  <div id="auth-section" class="max-w-md mx-auto pt-20 px-4">
+    <div class="bg-white p-8 rounded-xl shadow-md">
+      <h1 class="text-2xl font-bold mb-6 text-center">Finance Portal Login</h1>
+      <input id="email" type="email" placeholder="Email" class="w-full border p-2.5 rounded mb-3" />
+      <input id="password" type="password" placeholder="Password" class="w-full border p-2.5 rounded mb-4" />
+      <div class="flex gap-2">
+        <button onclick="signIn()" class="w-1/2 bg-blue-600 text-white py-2 rounded font-medium hover:bg-blue-700">Log In</button>
+        <button onclick="signUp()" class="w-1/2 bg-slate-200 text-slate-800 py-2 rounded font-medium hover:bg-slate-300">Sign Up</button>
+      </div>
+      <p id="auth-msg" class="text-sm text-red-600 mt-3 text-center"></p>
+    </div>
+  </div>
+
+  <!-- DASHBOARD PORTAL VIEW -->
+  <div id="portal-section" class="hidden max-w-4xl mx-auto py-8 px-4">
+    <div class="flex justify-between items-center mb-6">
+      <h1 class="text-2xl font-bold">My Finance Portal</h1>
+      <button onclick="signOut()" class="text-sm bg-slate-200 px-3 py-1.5 rounded hover:bg-slate-300">Log Out</button>
+    </div>
+
+    <!-- KPI CARDS -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+        <p class="text-sm text-slate-500">Total Incoming</p>
+        <p id="total-in" class="text-2xl font-bold text-emerald-600">$0.00</p>
+      </div>
+      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-rose-500">
+        <p class="text-sm text-slate-500">Total Outgoing</p>
+        <p id="total-out" class="text-2xl font-bold text-rose-600">$0.00</p>
+      </div>
+      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
+        <p class="text-sm text-slate-500">Net Balance</p>
+        <p id="net-balance" class="text-2xl font-bold text-slate-800">$0.00</p>
+      </div>
+    </div>
+
+    <!-- ADD TRANSACTION FORM -->
+    <form onsubmit="addTransaction(event)" class="bg-white p-5 rounded-xl shadow-sm mb-6 grid grid-cols-1 md:grid-cols-5 gap-3">
+      <select id="type" class="border p-2 rounded">
+        <option value="incoming">Incoming (+)</option>
+        <option value="outgoing">Outgoing (-)</option>
+      </select>
+      <input id="category" type="text" placeholder="Category (e.g. Salary, Rent)" required class="border p-2 rounded" />
+      <input id="description" type="text" placeholder="Note" class="border p-2 rounded" />
+      <input id="amount" type="number" step="0.01" placeholder="Amount" required class="border p-2 rounded" />
+      <button type="submit" class="bg-blue-600 text-white rounded font-medium py-2 hover:bg-blue-700">Add Entry</button>
+    </form>
+
+    <!-- TRANSACTION TABLE -->
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <table class="w-full text-left border-collapse">
+        <thead class="bg-slate-50 border-b text-sm text-slate-600">
+          <tr>
+            <th class="p-3">Date</th>
+            <th class="p-3">Type</th>
+            <th class="p-3">Category</th>
+            <th class="p-3">Note</th>
+            <th class="p-3 text-right">Amount</th>
+            <th class="p-3"></th>
+          </tr>
+        </thead>
+        <tbody id="tx-list" class="divide-y text-sm"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // 1. Replace with your Supabase Project credentials
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Check active session on page load
+    db.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        document.getElementById('auth-section').classList.add('hidden');
+        document.getElementById('portal-section').classList.remove('hidden');
+        loadTransactions();
+      } else {
+        document.getElementById('auth-section').classList.remove('hidden');
+        document.getElementById('portal-section').classList.add('hidden');
+      }
+    });
+
+    async function signUp() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const { error } = await db.auth.signUp({ email, password });
+      document.getElementById('auth-msg').textContent = error ? error.message : 'Check your email to confirm signup!';
+    }
+
+    async function signIn() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) document.getElementById('auth-msg').textContent = error.message;
+    }
+
+    async function signOut() {
+      await db.auth.signOut();
+    }
+
+    async function loadTransactions() {
+      const { data, error } = await db
+        .from('transactions')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) return console.error(error);
+
+      let totalIn = 0, totalOut = 0;
+      const tbody = document.getElementById('tx-list');
+      tbody.innerHTML = '';
+
+      data.forEach(tx => {
+        const amt = parseFloat(tx.amount);
+        if (tx.type === 'incoming') totalIn += amt;
+        else totalOut += amt;
+
+        tbody.innerHTML += `
+          <tr>
+            <td class="p-3">${new Date(tx.created_at).toLocaleDateString()}</td>
+            <td class="p-3 capitalize font-medium ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
+            <td class="p-3">${tx.category}</td>
+            <td class="p-3 text-slate-500">${tx.description || '-'}</td>
+            <td class="p-3 text-right font-semibold">$${amt.toFixed(2)}</td>
+            <td class="p-3 text-right">
+              <button onclick="deleteTx('${tx.id}')" class="text-xs text-rose-500 hover:underline">Delete</button>
+            </td>
+          </tr>
+        `;
+      });
+
+      document.getElementById('total-in').textContent = `$${totalIn.toFixed(2)}`;
+      document.getElementById('total-out').textContent = `$${totalOut.toFixed(2)}`;
+      document.getElementById('net-balance').textContent = `$${(totalIn - totalOut).toFixed(2)}`;
+    }
+
+    async function addTransaction(e) {
+      e.preventDefault();
+      const { data: { user } } = await db.auth.getUser();
+
+      await db.from('transactions').insert([{
+        user_id: user.id,
+        type: document.getElementById('type').value,
+        category: document.getElementById('category').value,
+        description: document.getElementById('description').value,
+        amount: parseFloat(document.getElementById('amount').value)
+      }]);
+
+      e.target.reset();
+      loadTransactions();
+    }
+
+    async function deleteTx(id) {
+      await db.from('transactions').delete().eq('id', id);
+      loadTransactions();
+    }
+  </script>
+</body>
+</html>
