@@ -9,12 +9,17 @@
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <!-- DIRECT DASHBOARD PORTAL VIEW -->
-  <div id="portal-section" class="max-w-5xl mx-auto py-8 px-4">
+  <div id="portal-section" class="max-w-6xl mx-auto py-8 px-4">
     <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
       <h1 class="text-2xl font-bold">My Finance Portal</h1>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <select id="month-filter" onchange="renderAll()" class="border bg-white px-3 py-1.5 rounded text-sm">
           <option value="all">All Months</option>
+        </select>
+        <select id="method-filter" onchange="renderAll()" class="border bg-white px-3 py-1.5 rounded text-sm">
+          <option value="all">All Methods (E-Transfer & Cash)</option>
+          <option value="E-Transfer">E-Transfer</option>
+          <option value="Cash">Cash</option>
         </select>
         <button onclick="downloadMonthlyCsv()" class="text-sm bg-emerald-600 text-white px-3 py-1.5 rounded hover:bg-emerald-700">
           Export CSV
@@ -63,37 +68,61 @@
       </div>
     </div>
 
-    <!-- ADD TRANSACTION FORM (INCLUDES DATE FOR PREVIOUS OR CURRENT MONTH) -->
-    <form onsubmit="addTransaction(event)" class="bg-white p-5 rounded-xl shadow-sm mb-6 grid grid-cols-1 md:grid-cols-6 gap-3">
-      <input id="tx-date" type="date" required class="border p-2 rounded" title="Transaction Date" />
-      <select id="type" class="border p-2 rounded">
-        <option value="incoming">Incoming (+)</option>
-        <option value="outgoing">Outgoing (-)</option>
-      </select>
-      <input id="category" type="text" placeholder="Category (e.g. Salary, Rent)" required class="border p-2 rounded" />
-      <input id="description" type="text" placeholder="Note" class="border p-2 rounded" />
-      <input id="amount" type="number" step="0.01" placeholder="Amount" required class="border p-2 rounded" />
-      <button type="submit" class="bg-blue-600 text-white rounded font-medium py-2 hover:bg-blue-700">
-        Add Entry
-      </button>
-    </form>
+    <!-- ADD TRANSACTION FORM -->
+    <div class="bg-white p-5 rounded-xl shadow-sm mb-6">
+      <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+        <input id="tx-date" type="date" required class="border p-2 rounded text-sm" title="Transaction Date" />
+
+        <select id="type" class="border p-2 rounded text-sm">
+          <option value="incoming">Incoming (+ / Gave me)</option>
+          <option value="outgoing">Outgoing (- / Gave to)</option>
+        </select>
+
+        <select id="payment-method" class="border p-2 rounded text-sm">
+          <option value="E-Transfer">E-Transfer</option>
+          <option value="Cash">Cash</option>
+        </select>
+
+        <select id="category" required class="border p-2 rounded text-sm" title="Category"></select>
+
+        <input id="person" type="text" placeholder="Person Name (e.g. Alex)" class="border p-2 rounded text-sm" />
+
+        <input id="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required class="border p-2 rounded text-sm" />
+
+        <button type="submit" class="bg-blue-600 text-white rounded font-medium py-2 px-3 text-sm hover:bg-blue-700">
+          Add Entry
+        </button>
+
+        <input id="description" type="text" placeholder="Note / details (optional)" class="border p-2 rounded text-sm sm:col-span-2 lg:col-span-5" />
+
+        <div class="flex gap-2 sm:col-span-2">
+          <input id="new-category-input" type="text" placeholder="New category name..." class="border p-2 rounded text-sm w-full" />
+          <button type="button" onclick="addCustomCategory()" class="bg-slate-800 text-white rounded px-3 py-2 text-sm whitespace-nowrap hover:bg-slate-900">
+            + Category
+          </button>
+        </div>
+      </form>
+    </div>
 
     <!-- MONTHLY REPORT BREAKDOWN -->
     <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
-      <div class="px-4 py-3 border-b bg-slate-50">
+      <div class="px-4 py-3 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
         <h2 class="font-semibold text-slate-700">Monthly Report</h2>
+        <span id="method-summary-badge" class="text-xs text-slate-500">E-Transfer & Cash combined</span>
       </div>
-      <table class="w-full text-left border-collapse">
-        <thead class="bg-slate-50 border-b text-sm text-slate-600">
-          <tr>
-            <th class="p-3">Month</th>
-            <th class="p-3 text-right">Incoming</th>
-            <th class="p-3 text-right">Outgoing</th>
-            <th class="p-3 text-right">Net</th>
-          </tr>
-        </thead>
-        <tbody id="monthly-report-body" class="divide-y text-sm"></tbody>
-      </table>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-50 border-b text-sm text-slate-600">
+            <tr>
+              <th class="p-3">Month</th>
+              <th class="p-3 text-right">Incoming</th>
+              <th class="p-3 text-right">Outgoing</th>
+              <th class="p-3 text-right">Net</th>
+            </tr>
+          </thead>
+          <tbody id="monthly-report-body" class="divide-y text-sm"></tbody>
+        </table>
+      </div>
     </div>
 
     <!-- TRANSACTION TABLE -->
@@ -101,24 +130,39 @@
       <div class="px-4 py-3 border-b bg-slate-50">
         <h2 class="font-semibold text-slate-700">Transactions</h2>
       </div>
-      <table class="w-full text-left border-collapse">
-        <thead class="bg-slate-50 border-b text-sm text-slate-600">
-          <tr>
-            <th class="p-3">Date</th>
-            <th class="p-3">Type</th>
-            <th class="p-3">Category</th>
-            <th class="p-3">Note</th>
-            <th class="p-3 text-right">Amount</th>
-            <th class="p-3"></th>
-          </tr>
-        </thead>
-        <tbody id="tx-list" class="divide-y text-sm"></tbody>
-      </table>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-50 border-b text-sm text-slate-600">
+            <tr>
+              <th class="p-3">Date</th>
+              <th class="p-3">Type</th>
+              <th class="p-3">Method</th>
+              <th class="p-3">Category</th>
+              <th class="p-3">Person</th>
+              <th class="p-3">Note</th>
+              <th class="p-3 text-right">Amount</th>
+              <th class="p-3"></th>
+            </tr>
+          </thead>
+          <tbody id="tx-list" class="divide-y text-sm"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
   <script>
     const STORAGE_KEY = 'finance_portal_transactions_v1';
+    const CATEGORIES_KEY = 'finance_portal_categories_v1';
+    const DEFAULT_CATEGORIES = [
+      'Groceries',
+      'Salary',
+      'Rent',
+      'Utilities',
+      'Dining',
+      'Transport',
+      'Personal Loan / Transfer',
+      'Other'
+    ];
 
     function getTodayDateString() {
       const now = new Date();
@@ -133,6 +177,51 @@
       if (dateInput && !dateInput.value) {
         dateInput.value = getTodayDateString();
       }
+    }
+
+    function getCategories() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(CATEGORIES_KEY));
+        const merged = Array.isArray(saved) ? [...DEFAULT_CATEGORIES, ...saved] : [...DEFAULT_CATEGORIES];
+        return Array.from(new Set(merged.map((c) => String(c).trim()).filter(Boolean)));
+      } catch {
+        return [...DEFAULT_CATEGORIES];
+      }
+    }
+
+    function saveCustomCategoryName(name) {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(CATEGORIES_KEY)) || [];
+        if (!DEFAULT_CATEGORIES.includes(clean) && !saved.includes(clean)) {
+          saved.push(clean);
+          localStorage.setItem(CATEGORIES_KEY, JSON.stringify(saved));
+        }
+      } catch {}
+    }
+
+    function renderCategoryDropdown(selectedValue) {
+      const select = document.getElementById('category');
+      const current = selectedValue || select.value || 'Groceries';
+      const cats = getCategories();
+      select.innerHTML = '';
+      cats.forEach((cat) => {
+        const opt = document.createElement('option');
+        opt.value = cat;
+        opt.textContent = cat;
+        select.appendChild(opt);
+      });
+      select.value = cats.includes(current) ? current : 'Groceries';
+    }
+
+    function addCustomCategory() {
+      const input = document.getElementById('new-category-input');
+      const val = input.value.trim();
+      if (!val) return;
+      saveCustomCategoryName(val);
+      renderCategoryDropdown(val);
+      input.value = '';
     }
 
     function getTransactions() {
@@ -165,14 +254,13 @@
 
     function getMonthKeyFromDateStr(dateStr) {
       if (!dateStr || dateStr.length < 7) return 'Unknown';
-      return dateStr.slice(0, 7); // YYYY-MM
+      return dateStr.slice(0, 7);
     }
 
     function getPreviousMonthKey(referenceMonthKey) {
-      // referenceMonthKey is "YYYY-MM"
       const parts = referenceMonthKey.split('-');
       let year = parseInt(parts[0], 10);
-      let month = parseInt(parts[1], 10) - 1; // 1-12
+      let month = parseInt(parts[1], 10) - 1;
       if (month < 1) {
         month = 12;
         year -= 1;
@@ -278,16 +366,26 @@
 
     function renderAll() {
       setDefaultDateInput();
+      renderCategoryDropdown();
+
       const allItems = getTransactions();
       syncMonthDropdown(allItems);
 
       const selectedMonth = document.getElementById('month-filter').value;
-      renderPreviousMonthSnapshot(allItems, selectedMonth);
-      renderMonthlyReport(allItems);
+      const selectedMethod = document.getElementById('method-filter').value;
 
-      const visibleItems = (selectedMonth === 'all'
+      document.getElementById('method-summary-badge').textContent =
+        selectedMethod === 'all' ? 'E-Transfer & Cash combined' : `Filtered by: ${selectedMethod}`;
+
+      const methodFilteredAll = selectedMethod === 'all'
         ? allItems
-        : allItems.filter((tx) => getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth))
+        : allItems.filter((tx) => (tx.method || 'E-Transfer') === selectedMethod);
+
+      renderPreviousMonthSnapshot(methodFilteredAll, selectedMonth);
+      renderMonthlyReport(methodFilteredAll);
+
+      const visibleItems = methodFilteredAll
+        .filter((tx) => selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth)
         .slice()
         .sort((a, b) => getTxDateStr(b).localeCompare(getTxDateStr(a)));
 
@@ -304,7 +402,7 @@
       if (!visibleItems.length) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="6" class="p-4 text-center text-slate-400">No transactions for this selection.</td>
+            <td colspan="8" class="p-4 text-center text-slate-400">No transactions for this selection.</td>
           </tr>
         `;
       }
@@ -315,14 +413,21 @@
         else totalOut += amt;
 
         const dateStr = getTxDateStr(tx);
+        const method = tx.method || 'E-Transfer';
+        const personLabel = tx.person
+          ? `${tx.type === 'outgoing' ? 'To: ' : 'From: '}${tx.person}`
+          : '-';
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td class="p-3">${escapeHtml(formatDisplayDate(dateStr))}</td>
-          <td class="p-3 capitalize font-medium ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
-          <td class="p-3">${escapeHtml(tx.category)}</td>
+          <td class="p-3 whitespace-nowrap">${escapeHtml(formatDisplayDate(dateStr))}</td>
+          <td class="p-3 capitalize font-medium whitespace-nowrap ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
+          <td class="p-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(method)}</span></td>
+          <td class="p-3">${escapeHtml(tx.category || 'Other')}</td>
+          <td class="p-3 text-slate-700 font-medium">${escapeHtml(personLabel)}</td>
           <td class="p-3 text-slate-500">${escapeHtml(tx.description || '-')}</td>
-          <td class="p-3 text-right font-semibold">$${amt.toFixed(2)}</td>
-          <td class="p-3 text-right">
+          <td class="p-3 text-right font-semibold whitespace-nowrap">$${amt.toFixed(2)}</td>
+          <td class="p-3 text-right whitespace-nowrap">
             <button onclick="deleteTx('${tx.id}')" class="text-xs text-rose-500 hover:underline">Delete</button>
           </td>
         `;
@@ -345,20 +450,30 @@
     function addTransaction(e) {
       e.preventDefault();
       const chosenDate = document.getElementById('tx-date').value || getTodayDateString();
+      const chosenCategory = document.getElementById('category').value.trim() || 'Other';
+      saveCustomCategoryName(chosenCategory);
+
       const items = getTransactions();
       items.unshift({
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
         date: chosenDate,
         type: document.getElementById('type').value,
-        category: document.getElementById('category').value.trim(),
+        method: document.getElementById('payment-method').value,
+        category: chosenCategory,
+        person: document.getElementById('person').value.trim(),
         description: document.getElementById('description').value.trim(),
         amount: parseFloat(document.getElementById('amount').value),
         created_at: new Date().toISOString()
       });
       saveTransactions(items);
+
       const keepDate = chosenDate;
+      const keepCategory = chosenCategory;
+      const keepMethod = document.getElementById('payment-method').value;
       e.target.reset();
       document.getElementById('tx-date').value = keepDate;
+      document.getElementById('payment-method').value = keepMethod;
+      renderCategoryDropdown(keepCategory);
       renderAll();
     }
 
@@ -378,18 +493,31 @@
     function downloadMonthlyCsv() {
       const allItems = getTransactions();
       const selectedMonth = document.getElementById('month-filter').value;
-      const rows = selectedMonth === 'all'
-        ? allItems
-        : allItems.filter((tx) => getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth);
+      const selectedMethod = document.getElementById('method-filter').value;
 
-      const headers = ['Month', 'Date', 'Type', 'Category', 'Note', 'Amount'];
+      const rows = allItems.filter((tx) => {
+        const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
+        const methodMatch = selectedMethod === 'all' || (tx.method || 'E-Transfer') === selectedMethod;
+        return monthMatch && methodMatch;
+      });
+
+      const headers = ['Month', 'Date', 'Type', 'Method', 'Category', 'Person', 'Note', 'Amount'];
       const csvLines = [
         headers.join(','),
         ...rows.map((tx) => {
           const dateStr = getTxDateStr(tx);
           const month = getMonthKeyFromDateStr(dateStr);
           const amt = (parseFloat(tx.amount) || 0).toFixed(2);
-          const fields = [month, dateStr, tx.type, tx.category, tx.description || '', amt];
+          const fields = [
+            month,
+            dateStr,
+            tx.type,
+            tx.method || 'E-Transfer',
+            tx.category || 'Other',
+            tx.person || '',
+            tx.description || '',
+            amt
+          ];
           return fields.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
         })
       ];
@@ -398,7 +526,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `finance-report-${selectedMonth}.csv`;
+      a.download = `finance-report-${selectedMonth}-${selectedMethod}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
