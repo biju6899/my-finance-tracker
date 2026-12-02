@@ -10,25 +10,33 @@
 
   <!-- DIRECT DASHBOARD PORTAL VIEW -->
   <div id="portal-section" class="max-w-4xl mx-auto py-8 px-4">
-    <div class="flex justify-between items-center mb-6">
+    <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
       <h1 class="text-2xl font-bold">My Finance Portal</h1>
-      <button onclick="clearAllData()" class="text-sm bg-slate-200 px-3 py-1.5 rounded hover:bg-slate-300">
-        Clear All
-      </button>
+      <div class="flex items-center gap-2">
+        <select id="month-filter" onchange="renderAll()" class="border bg-white px-3 py-1.5 rounded text-sm">
+          <option value="all">All Months</option>
+        </select>
+        <button onclick="downloadMonthlyCsv()" class="text-sm bg-emerald-600 text-white px-3 py-1.5 rounded hover:bg-emerald-700">
+          Export CSV
+        </button>
+        <button onclick="clearAllData()" class="text-sm bg-slate-200 px-3 py-1.5 rounded hover:bg-slate-300">
+          Clear All
+        </button>
+      </div>
     </div>
 
-    <!-- KPI CARDS -->
+    <!-- KPI CARDS (FOR SELECTED VIEW) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
-        <p class="text-sm text-slate-500">Total Incoming</p>
+        <p id="label-in" class="text-sm text-slate-500">Total Incoming</p>
         <p id="total-in" class="text-2xl font-bold text-emerald-600">$0.00</p>
       </div>
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-rose-500">
-        <p class="text-sm text-slate-500">Total Outgoing</p>
+        <p id="label-out" class="text-sm text-slate-500">Total Outgoing</p>
         <p id="total-out" class="text-2xl font-bold text-rose-600">$0.00</p>
       </div>
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
-        <p class="text-sm text-slate-500">Net Balance</p>
+        <p id="label-net" class="text-sm text-slate-500">Net Balance</p>
         <p id="net-balance" class="text-2xl font-bold text-slate-800">$0.00</p>
       </div>
     </div>
@@ -47,8 +55,29 @@
       </button>
     </form>
 
+    <!-- MONTHLY REPORT BREAKDOWN -->
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
+      <div class="px-4 py-3 border-b bg-slate-50">
+        <h2 class="font-semibold text-slate-700">Monthly Report</h2>
+      </div>
+      <table class="w-full text-left border-collapse">
+        <thead class="bg-slate-50 border-b text-sm text-slate-600">
+          <tr>
+            <th class="p-3">Month</th>
+            <th class="p-3 text-right">Incoming</th>
+            <th class="p-3 text-right">Outgoing</th>
+            <th class="p-3 text-right">Net</th>
+          </tr>
+        </thead>
+        <tbody id="monthly-report-body" class="divide-y text-sm"></tbody>
+      </table>
+    </div>
+
     <!-- TRANSACTION TABLE -->
     <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="px-4 py-3 border-b bg-slate-50">
+        <h2 class="font-semibold text-slate-700">Transactions</h2>
+      </div>
       <table class="w-full text-left border-collapse">
         <thead class="bg-slate-50 border-b text-sm text-slate-600">
           <tr>
@@ -80,14 +109,105 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     }
 
-    function renderTransactions() {
-      const data = getTransactions();
+    function getMonthKey(isoString) {
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return 'Unknown';
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      return `${year}-${month}`;
+    }
+
+    function syncMonthDropdown(items) {
+      const select = document.getElementById('month-filter');
+      const previousValue = select.value || 'all';
+      const months = Array.from(new Set(items.map((tx) => getMonthKey(tx.created_at))))
+        .filter((m) => m !== 'Unknown')
+        .sort()
+        .reverse();
+
+      select.innerHTML = '<option value="all">All Months</option>';
+      months.forEach((m) => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        select.appendChild(opt);
+      });
+
+      if (previousValue === 'all' || months.includes(previousValue)) {
+        select.value = previousValue;
+      } else {
+        select.value = 'all';
+      }
+    }
+
+    function renderMonthlyReport(items) {
+      const reportBody = document.getElementById('monthly-report-body');
+      reportBody.innerHTML = '';
+
+      if (!items.length) {
+        reportBody.innerHTML = `
+          <tr>
+            <td colspan="4" class="p-4 text-center text-slate-400">No monthly data yet.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      const grouped = {};
+      items.forEach((tx) => {
+        const key = getMonthKey(tx.created_at);
+        if (!grouped[key]) grouped[key] = { incoming: 0, outgoing: 0 };
+        const amt = parseFloat(tx.amount) || 0;
+        if (tx.type === 'incoming') grouped[key].incoming += amt;
+        else grouped[key].outgoing += amt;
+      });
+
+      const sortedKeys = Object.keys(grouped).sort().reverse();
+      sortedKeys.forEach((monthKey) => {
+        const inc = grouped[monthKey].incoming;
+        const out = grouped[monthKey].outgoing;
+        const net = inc - out;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-3 font-medium">${escapeHtml(monthKey)}</td>
+          <td class="p-3 text-right text-emerald-600 font-medium">$${inc.toFixed(2)}</td>
+          <td class="p-3 text-right text-rose-600 font-medium">$${out.toFixed(2)}</td>
+          <td class="p-3 text-right font-semibold ${net >= 0 ? 'text-slate-800' : 'text-rose-600'}">$${net.toFixed(2)}</td>
+        `;
+        reportBody.appendChild(tr);
+      });
+    }
+
+    function renderAll() {
+      const allItems = getTransactions();
+      syncMonthDropdown(allItems);
+      renderMonthlyReport(allItems);
+
+      const selectedMonth = document.getElementById('month-filter').value;
+      const visibleItems = selectedMonth === 'all'
+        ? allItems
+        : allItems.filter((tx) => getMonthKey(tx.created_at) === selectedMonth);
+
+      const suffix = selectedMonth === 'all' ? 'Total' : selectedMonth;
+      document.getElementById('label-in').textContent = `${suffix} Incoming`;
+      document.getElementById('label-out').textContent = `${suffix} Outgoing`;
+      document.getElementById('label-net').textContent = `${suffix} Net Balance`;
+
       let totalIn = 0;
       let totalOut = 0;
       const tbody = document.getElementById('tx-list');
       tbody.innerHTML = '';
 
-      data.forEach((tx) => {
+      if (!visibleItems.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="p-4 text-center text-slate-400">No transactions for this selection.</td>
+          </tr>
+        `;
+      }
+
+      visibleItems.forEach((tx) => {
         const amt = parseFloat(tx.amount) || 0;
         if (tx.type === 'incoming') totalIn += amt;
         else totalOut += amt;
@@ -132,23 +252,51 @@
       });
       saveTransactions(items);
       e.target.reset();
-      renderTransactions();
+      renderAll();
     }
 
     function deleteTx(id) {
       const filtered = getTransactions().filter((tx) => tx.id !== id);
       saveTransactions(filtered);
-      renderTransactions();
+      renderAll();
     }
 
     function clearAllData() {
       if (confirm('Delete all saved incoming and outgoing entries from this browser?')) {
         localStorage.removeItem(STORAGE_KEY);
-        renderTransactions();
+        renderAll();
       }
     }
 
-    renderTransactions();
+    function downloadMonthlyCsv() {
+      const allItems = getTransactions();
+      const selectedMonth = document.getElementById('month-filter').value;
+      const rows = selectedMonth === 'all'
+        ? allItems
+        : allItems.filter((tx) => getMonthKey(tx.created_at) === selectedMonth);
+
+      const headers = ['Month', 'Date', 'Type', 'Category', 'Note', 'Amount'];
+      const csvLines = [
+        headers.join(','),
+        ...rows.map((tx) => {
+          const month = getMonthKey(tx.created_at);
+          const date = new Date(tx.created_at).toLocaleDateString();
+          const amt = (parseFloat(tx.amount) || 0).toFixed(2);
+          const fields = [month, date, tx.type, tx.category, tx.description || '', amt];
+          return fields.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
+        })
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `finance-report-${selectedMonth}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    renderAll();
   </script>
 </body>
 </html>
