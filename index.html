@@ -80,7 +80,7 @@
 
         <div>
           <label class="block text-xs text-slate-500 mb-1">Person Name</label>
-          <input id="person" type="text" placeholder="e.g. Alex" class="border p-2 rounded text-sm w-full" />
+          <input id="person" type="text" placeholder="e.g. Akshay" class="border p-2 rounded text-sm w-full" />
         </div>
 
         <div>
@@ -174,13 +174,13 @@
       </div>
     </div>
 
-    <!-- PERSON SECTION: TRANSACTIONS & BALANCES PER PERSON -->
+    <!-- ALL-IN-ONE PERSON SECTION: SHOWS ALL TRANSACTIONS (ACTIVE + STORED), INCOMING, OUTGOING & REMAINING -->
     <div class="bg-white p-5 rounded-xl shadow-sm space-y-4">
       <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
         <div>
-          <h2 class="text-lg font-bold text-slate-800">Person Transactions & Balances</h2>
+          <h2 class="text-lg font-bold text-slate-800">Person Transactions & Remaining Balances</h2>
           <p class="text-xs text-slate-500">
-            Shows each person's transactions, incoming/outgoing, <strong>Want to Take</strong> (they owe you), and <strong>Have to Pay</strong> (you owe them).
+            Includes <strong>all</strong> transactions under each person (both active and stored) so you never have to move entries between sections. Shows <strong>Incoming</strong>, <strong>Outgoing</strong>, <strong>Want to Take</strong> (remaining to take), and <strong>Have to Pay</strong> (remaining to pay).
           </p>
         </div>
         <input
@@ -472,22 +472,29 @@
     }
 
     /*
-     * How "Want to Take" and "Have to Pay" work per person:
-     * - Outgoing ("Gave to" person): increases what You Want to Take from them (or reduces what you owe).
-     * - Incoming ("Took from" person): increases what You Have to Pay them (or reduces what they owe you).
-     * Netting per person:
+     * Person balance calculation across ALL transactions for that person (active + stored):
+     * - Outgoing ("Gave to" person): increases what You Want to Take from them.
+     * - Incoming ("Took from" person): increases what You Have to Pay them.
+     * Remaining net balance:
      *   If outgoing > incoming => Want to Take = outgoing - incoming, Have to Pay = $0.00
      *   If incoming > outgoing => Have to Pay = incoming - outgoing, Want to Take = $0.00
      */
-    function renderPersonSection(items) {
+    function renderPersonSection(allItems, selectedMonth, selectedMethod) {
       const grid = document.getElementById('person-cards-grid');
       const search = document.getElementById('person-search').value.trim().toLowerCase();
       grid.innerHTML = '';
 
-      const byPerson = {};
-      items.forEach((tx) => {
+      const filteredForPerson = allItems.filter((tx) => {
         const personName = (tx.person || '').trim();
-        if (!personName) return;
+        if (!personName) return false;
+        const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
+        const methodMatch = selectedMethod === 'all' || (tx.method || 'E-Transfer') === selectedMethod;
+        return monthMatch && methodMatch;
+      });
+
+      const byPerson = {};
+      filteredForPerson.forEach((tx) => {
+        const personName = tx.person.trim();
         const key = personName.toLowerCase();
         if (!byPerson[key]) {
           byPerson[key] = {
@@ -510,7 +517,7 @@
       if (!peopleList.length) {
         grid.innerHTML = `
           <div class="col-span-full p-6 text-center text-slate-400 border border-dashed rounded-xl">
-            No transactions with a Person Name yet. Add a person name when creating a transaction to see their summary and list here.
+            No transactions with a Person Name match this filter.
           </div>
         `;
         return;
@@ -529,11 +536,15 @@
           .map((tx) => {
             const amt = parseFloat(tx.amount) || 0;
             const isIn = tx.type === 'incoming';
+            const statusBadge = tx.excluded
+              ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">Stored</span>`
+              : `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">Active</span>`;
             return `
               <li class="py-2 flex justify-between items-center gap-2 text-xs border-b last:border-b-0">
                 <div>
                   <span class="font-medium text-slate-700">${escapeHtml(formatDisplayDate(getTxDateStr(tx)))}</span>
                   <span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(tx.category || 'Other')}</span>
+                  ${statusBadge}
                   ${tx.description ? `<span class="ml-1.5 text-slate-500">(${escapeHtml(tx.description)})</span>` : ''}
                 </div>
                 <span class="font-semibold whitespace-nowrap ${isIn ? 'text-emerald-600' : 'text-rose-600'}">
@@ -563,18 +574,18 @@
                 <span class="font-bold text-sm text-rose-600">$${p.outgoing.toFixed(2)}</span>
               </div>
               <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                <span class="text-emerald-800 block font-medium">Want to Take</span>
+                <span class="text-emerald-800 block font-medium">Want to Take (Remaining)</span>
                 <span class="font-bold text-sm text-emerald-700">$${wantToTake.toFixed(2)}</span>
               </div>
               <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200">
-                <span class="text-rose-800 block font-medium">Have to Pay</span>
+                <span class="text-rose-800 block font-medium">Have to Pay (Remaining)</span>
                 <span class="font-bold text-sm text-rose-700">$${haveToPay.toFixed(2)}</span>
               </div>
             </div>
 
             <div class="bg-white rounded-lg border p-3">
-              <p class="text-xs font-semibold text-slate-600 mb-1">Transactions under ${escapeHtml(p.name)}</p>
-              <ul class="max-h-44 overflow-y-auto divide-y">
+              <p class="text-xs font-semibold text-slate-600 mb-1">All Transactions under ${escapeHtml(p.name)}</p>
+              <ul class="max-h-48 overflow-y-auto divide-y">
                 ${txRowsHtml}
               </ul>
             </div>
@@ -603,7 +614,7 @@
           ? activeItems
           : activeItems.filter((tx) => (tx.method || 'E-Transfer') === selectedMethod);
 
-      // Monthly summary table shows each month's incoming, outgoing, and net balance
+      // Monthly summary table shows each month's incoming, outgoing, and net balance (active only)
       renderMonthlyReport(methodFilteredActive);
 
       const visibleActive = methodFilteredActive
@@ -659,8 +670,8 @@
       document.getElementById('total-out').textContent = `$${totalOut.toFixed(2)}`;
       document.getElementById('net-balance').textContent = `$${(totalIn - totalOut).toFixed(2)}`;
 
-      // Render Person section using active transactions matching month/method filters
-      renderPersonSection(visibleActive);
+      // Render Person section using ALL transactions (active + stored) so nothing disappears or needs moving
+      renderPersonSection(allItems, selectedMonth, selectedMethod);
 
       // Render single Storage section with category dropdown
       syncStoredCategoryDropdown(storedItems);
