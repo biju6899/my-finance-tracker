@@ -13,7 +13,7 @@
       <div>
         <h1 class="text-2xl font-bold text-slate-900">My Finance Portal</h1>
         <p class="text-xs text-slate-500">
-          Right-click any transaction for Edit or Delete. Click Undo multiple times to step back changes.
+          Right-click any transaction for Edit or Delete. Fee entries are tracked as paid fees (not coming back).
         </p>
       </div>
 
@@ -211,7 +211,7 @@
         <div>
           <h2 class="text-lg font-bold text-slate-800">Person Transactions &amp; Remaining Balances</h2>
           <p class="text-xs text-slate-500">
-            Right-click any transaction row to Edit or Delete. <strong>Fee</strong> entries are tracked as paid fees (not coming back).
+            Right-click any transaction row to Edit or Delete. <strong>Fee</strong> entries are recorded as paid fees (not coming back).
           </p>
         </div>
         <input
@@ -251,6 +251,7 @@
   <script>
     const STORAGE_KEY = 'finance_portal_transactions_v1';
     const UNDO_STACK_KEY = 'finance_portal_undo_stack_v1';
+    const PERSON_BACKUP_KEY = 'finance_portal_person_backup_v1';
     const CATEGORIES_KEY = 'finance_portal_categories_v1';
     const DEFAULT_CATEGORIES = [
       'Fee',
@@ -269,10 +270,6 @@
 
     function isNonRecoverableFee(tx) {
       return String(tx.category || '').trim().toLowerCase() === 'fee';
-    }
-
-    function isPersonFeeOnly(personTxs) {
-      return personTxs.length > 0 && personTxs.every((tx) => isNonRecoverableFee(tx));
     }
 
     function setSaveStatus(message, isError = false) {
@@ -298,9 +295,58 @@
           label: label || 'change',
           items: JSON.parse(JSON.stringify(currentItems || []))
         });
-        if (stack.length > 50) stack.shift();
+        if (stack.length > 25) stack.shift();
         localStorage.setItem(UNDO_STACK_KEY, JSON.stringify(stack));
       } catch {}
+    }
+
+    function getPersonBackupMap() {
+      try {
+        const map = JSON.parse(localStorage.getItem(PERSON_BACKUP_KEY));
+        return map && typeof map === 'object' ? map : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function savePersonBackup(personName, personTxs) {
+      const cleanName = (personName || '').trim();
+      if (!cleanName || !Array.isArray(personTxs) || !personTxs.length) return;
+      try {
+        const map = getPersonBackupMap();
+        map[cleanName.toLowerCase()] = JSON.parse(JSON.stringify(personTxs));
+        localStorage.setItem(PERSON_BACKUP_KEY, JSON.stringify(map));
+      } catch {}
+    }
+
+    function undoAllPersonTransactions(personName) {
+      const cleanName = (personName || '').trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      const allItems = getTransactions();
+      const currentPersonTxs = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() === key);
+      const map = getPersonBackupMap();
+      const backupTxs = Array.isArray(map[key]) ? map[key] : null;
+
+      pushUndoSnapshot(allItems, `undo all ${cleanName} transactions`);
+
+      if (currentPersonTxs.length) {
+        savePersonBackup(cleanName, currentPersonTxs);
+        const remaining = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() !== key);
+        cancelEdit();
+        saveTransactions(remaining, `Undid all ${currentPersonTxs.length} transactions for ${cleanName}`);
+        renderAll();
+        return;
+      }
+
+      if (backupTxs && backupTxs.length) {
+        const existingIds = new Set(allItems.map((tx) => tx.id));
+        const toRestore = backupTxs.filter((tx) => !existingIds.has(tx.id));
+        delete map[key];
+        localStorage.setItem(PERSON_BACKUP_KEY, JSON.stringify(map));
+        saveTransactions([...toRestore, ...allItems], `Restored ${toRestore.length} transactions for ${cleanName}`);
+        renderAll();
+      }
     }
 
     function undoLastChange() {
@@ -567,6 +613,7 @@
         const amt = parseFloat(tx.amount) || 0;
 
         if (isNonRecoverableFee(tx)) {
+          // Fee paid out is a non-recoverable expense, not a credit to collect back
           if (tx.type === 'outgoing') {
             byMonth[mKey].outgoing += amt;
             byMonth[mKey].feePaid += amt;
@@ -656,6 +703,7 @@
     function renderPersonSection(allItems, selectedMonth, selectedMethod) {
       const grid = document.getElementById('person-cards-grid');
       const search = document.getElementById('person-search').value.trim().toLowerCase();
+      const backupMap = getPersonBackupMap();
       grid.innerHTML = '';
 
       const personOnlyItems = allItems.filter(hasPersonName);
@@ -687,7 +735,9 @@
 
       peopleList.forEach((p) => {
         const fullLedger = computePersonMonthlyLedger(p.allTxs);
-        const feeOnlyCard = isPersonFeeOnly(p.allTxs);
+        const key = p.name.toLowerCase();
+        const hasBackup = Array.isArray(backupMap[key]) && backupMap[key].length > 0;
+        const allFeePaid = fullLedger.paidFeeTotal > 0 && fullLedger.creditToTake === 0 && fullLedger.debitToPay === 0;
 
         const matchingTxs = p.allTxs.filter((tx) => {
           const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
@@ -714,10 +764,10 @@
                 <td class="py-1.5 px-2 text-right text-emerald-600">$${m.incoming.toFixed(2)}</td>
                 <td class="py-1.5 px-2 text-right text-rose-600">$${m.outgoing.toFixed(2)}</td>
                 <td class="py-1.5 pl-2 text-right font-semibold">
-                  ${!feeOnlyCard && m.credit > 0 ? `<span class="text-emerald-700">Credit $${m.credit.toFixed(2)}</span>` : ''}
+                  ${m.credit > 0 ? `<span class="text-emerald-700">Credit $${m.credit.toFixed(2)}</span>` : ''}
                   ${m.debit > 0 ? `<span class="text-rose-700">Debit $${m.debit.toFixed(2)}</span>` : ''}
-                  ${feeOnlyMonth ? `<span class="text-slate-600">Paid Fee $${m.feePaid.toFixed(2)}</span>` : ''}
-                  ${!feeOnlyCard && m.credit === 0 && m.debit === 0 && !feeOnlyMonth ? `<span class="text-slate-500">$0.00</span>` : ''}
+                  ${feeOnlyMonth ? `<span class="text-slate-600">Fee Paid $${m.feePaid.toFixed(2)}</span>` : ''}
+                  ${m.credit === 0 && m.debit === 0 && !feeOnlyMonth ? `<span class="text-slate-500">$0.00</span>` : ''}
                 </td>
               </tr>
             `;
@@ -750,64 +800,34 @@
           })
           .join('');
 
-        // For Fee-only person cards, Incoming (All) and Credit (You Take) are removed
-        const summaryBoxesHtml = feeOnlyCard
-          ? `
-            <div class="grid grid-cols-2 gap-2 text-xs">
-              <div class="bg-white p-2.5 rounded-lg border">
-                <span class="text-slate-500 block">Outgoing (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
-                <span class="font-bold text-sm text-rose-600">$${shownOutgoing.toFixed(2)}</span>
-              </div>
-              <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200">
-                <span class="text-rose-800 block font-medium">Debit / Paid Fee</span>
-                <span class="font-bold text-sm text-rose-700">$${fullLedger.paidFeeTotal.toFixed(2)}</span>
-              </div>
-            </div>
-          `
-          : `
-            <div class="grid grid-cols-2 gap-2 text-xs">
-              <div class="bg-white p-2.5 rounded-lg border">
-                <span class="text-slate-500 block">Incoming (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
-                <span class="font-bold text-sm text-emerald-600">$${shownIncoming.toFixed(2)}</span>
-              </div>
-              <div class="bg-white p-2.5 rounded-lg border">
-                <span class="text-slate-500 block">Outgoing (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
-                <span class="font-bold text-sm text-rose-600">$${shownOutgoing.toFixed(2)}</span>
-              </div>
-              <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                <span class="text-emerald-800 block font-medium">Credit (You Take)</span>
-                <span class="font-bold text-sm text-emerald-700">$${fullLedger.creditToTake.toFixed(2)}</span>
-              </div>
-              <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200">
-                <span class="text-rose-800 block font-medium">Debit / Paid Fee</span>
-                <span class="font-bold text-sm text-rose-700">$${(fullLedger.debitToPay + fullLedger.paidFeeTotal).toFixed(2)}</span>
-              </div>
-            </div>
-          `;
+        const actionButtonsHtml =
+          fullLedger.creditToTake > 0
+            ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'they_paid')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
+                 ${escapeHtml(p.name)} Paid All ($${fullLedger.creditToTake.toFixed(2)}) — Mark Paid
+               </button>
+               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+                 Undo
+               </button>`
+            : fullLedger.debitToPay > 0
+            ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'i_paid')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
+                 I Paid All ($${fullLedger.debitToPay.toFixed(2)}) — Mark Paid
+               </button>
+               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+                 Undo
+               </button>`
+            : allFeePaid
+            ? `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Paid Fee ($${fullLedger.paidFeeTotal.toFixed(2)})</span>
+               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+                 Undo
+               </button>`
+            : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Settled ($0.00)</span>
+               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+                 Undo
+               </button>`;
 
-        const actionButtonsHtml = feeOnlyCard
-          ? `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Paid Fee ($${fullLedger.paidFeeTotal.toFixed(2)})</span>
-             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-               Undo
-             </button>`
-          : fullLedger.creditToTake > 0
-          ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'they_paid')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
-               ${escapeHtml(p.name)} Paid All ($${fullLedger.creditToTake.toFixed(2)}) — Mark Paid
-             </button>
-             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-               Undo
-             </button>`
-          : fullLedger.debitToPay > 0
-          ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'i_paid')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
-               I Paid All ($${fullLedger.debitToPay.toFixed(2)}) — Mark Paid
-             </button>
-             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-               Undo
-             </button>`
-          : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Settled ($0.00)</span>
-             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-               Undo
-             </button>`;
+        const undoAllPersonBtnHtml = `<button type="button" onclick="undoAllPersonTransactions('${escapeHtml(p.name)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold hover:bg-slate-300">
+            ${hasBackup && !p.allTxs.length ? 'Redo All Person Tx' : 'Undo All Person Tx'}
+          </button>`;
 
         const card = document.createElement('div');
         card.className = 'border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3';
@@ -819,10 +839,28 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${actionButtonsHtml}
+              ${undoAllPersonBtnHtml}
             </div>
           </div>
 
-          ${summaryBoxesHtml}
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-white p-2.5 rounded-lg border">
+              <span class="text-slate-500 block">Incoming (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
+              <span class="font-bold text-sm text-emerald-600">$${shownIncoming.toFixed(2)}</span>
+            </div>
+            <div class="bg-white p-2.5 rounded-lg border">
+              <span class="text-slate-500 block">Outgoing (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
+              <span class="font-bold text-sm text-rose-600">$${shownOutgoing.toFixed(2)}</span>
+            </div>
+            <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+              <span class="text-emerald-800 block font-medium">Credit (You Take)</span>
+              <span class="font-bold text-sm text-emerald-700">$${fullLedger.creditToTake.toFixed(2)}</span>
+            </div>
+            <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200">
+              <span class="text-rose-800 block font-medium">Debit / Paid Fee</span>
+              <span class="font-bold text-sm text-rose-700">$${(fullLedger.debitToPay + fullLedger.paidFeeTotal).toFixed(2)}</span>
+            </div>
+          </div>
 
           <div class="bg-white rounded-lg border p-2.5">
             <p class="text-xs font-semibold text-slate-600 mb-1.5">Monthly Carry-Forward Report</p>
@@ -899,4 +937,228 @@
           const textMatch =
             !searchText ||
             (tx.category || '').toLowerCase().includes(searchText) ||
-            (tx.
+            (tx.description || '').toLowerCase().includes(searchText);
+          return monthMatch && textMatch;
+        })
+        .slice()
+        .sort((a, b) => getTxDateStr(b).localeCompare(getTxDateStr(a)));
+
+      const monthFilteredForCards = methodFilteredAll.filter(
+        (tx) => selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth
+      );
+
+      let totalIn = 0;
+      let totalOut = 0;
+      monthFilteredForCards.forEach((tx) => {
+        const amt = parseFloat(tx.amount) || 0;
+        if (tx.type === 'incoming') totalIn += amt;
+        else totalOut += amt;
+      });
+
+      const suffix = selectedMonth === 'all' ? 'Total' : selectedMonth;
+      document.getElementById('label-in').textContent = `${suffix} Incoming`;
+      document.getElementById('label-out').textContent = `${suffix} Outgoing`;
+      document.getElementById('label-net').textContent = `${suffix} Net Balance`;
+      document.getElementById('total-in').textContent = `$${totalIn.toFixed(2)}`;
+      document.getElementById('total-out').textContent = `$${totalOut.toFixed(2)}`;
+      document.getElementById('net-balance').textContent = `$${(totalIn - totalOut).toFixed(2)}`;
+
+      const tbody = document.getElementById('tx-list');
+      tbody.innerHTML = '';
+
+      if (!visibleGeneralTxs.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="p-4 text-center text-slate-400">No general transactions here. Entries with a Person Name go directly to Person Transactions &amp; Remaining Balances below.</td>
+          </tr>
+        `;
+      }
+
+      visibleGeneralTxs.forEach((tx) => {
+        const amt = parseFloat(tx.amount) || 0;
+        const dateStr = getTxDateStr(tx);
+        const method = tx.method || 'E-Transfer';
+
+        const tr = document.createElement('tr');
+        tr.oncontextmenu = (e) => openContextMenu(e, tx.id);
+        tr.title = 'Right-click to Edit or Delete';
+        tr.className = 'cursor-context-menu hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="p-3 whitespace-nowrap">${escapeHtml(formatDisplayDate(dateStr))}</td>
+          <td class="p-3 capitalize font-medium whitespace-nowrap ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
+          <td class="p-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(method)}</span></td>
+          <td class="p-3">${escapeHtml(tx.category || 'Other')}</td>
+          <td class="p-3 text-slate-500">${escapeHtml(tx.description || '-')}</td>
+          <td class="p-3 text-right font-semibold whitespace-nowrap">$${amt.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      renderPersonSection(allItems, selectedMonth, selectedMethod);
+    }
+
+    function startEditTx(id) {
+      const tx = getTransactions().find((item) => item.id === id);
+      if (!tx) return;
+
+      document.getElementById('edit-tx-id').value = tx.id;
+      document.getElementById('tx-date').value = getTxDateStr(tx);
+      document.getElementById('type').value = tx.type === 'incoming' ? 'incoming' : 'outgoing';
+      document.getElementById('payment-method').value = tx.method || 'E-Transfer';
+      saveCustomCategoryName(tx.category || 'Other');
+      renderCategoryDropdown(tx.category || 'Other');
+      document.getElementById('person').value = tx.person || '';
+      document.getElementById('amount').value = parseFloat(tx.amount) || '';
+      document.getElementById('description').value = tx.description || '';
+
+      document.getElementById('form-title').textContent = tx.person
+        ? `Edit Person Transaction (${tx.person})`
+        : 'Edit Transaction';
+      document.getElementById('submit-tx-btn').textContent = 'Update Entry';
+      document.getElementById('cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('form-title').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function cancelEdit() {
+      document.getElementById('edit-tx-id').value = '';
+      document.getElementById('person').value = '';
+      document.getElementById('amount').value = '';
+      document.getElementById('description').value = '';
+      document.getElementById('form-title').textContent = 'Add Transaction';
+      document.getElementById('submit-tx-btn').textContent = 'Add Entry';
+      document.getElementById('cancel-edit-btn').classList.add('hidden');
+    }
+
+    function saveTransactionForm(e) {
+      e.preventDefault();
+      const editId = document.getElementById('edit-tx-id').value;
+      const chosenDate = document.getElementById('tx-date').value || getTodayDateString();
+      const chosenType = document.getElementById('type').value;
+      const chosenMethod = document.getElementById('payment-method').value;
+      const chosenCategory = document.getElementById('category').value.trim() || 'Other';
+      const chosenPerson = document.getElementById('person').value.trim();
+      const chosenAmount = parseFloat(document.getElementById('amount').value);
+      const chosenNote = document.getElementById('description').value.trim();
+
+      saveCustomCategoryName(chosenCategory);
+      const items = getTransactions();
+
+      if (editId) {
+        pushUndoSnapshot(items, 'edit transaction');
+        const updated = items.map((tx) =>
+          tx.id === editId
+            ? {
+                ...tx,
+                date: chosenDate,
+                type: chosenType,
+                method: chosenMethod,
+                category: chosenCategory,
+                person: chosenPerson,
+                amount: chosenAmount,
+                description: chosenNote
+              }
+            : tx
+        );
+        saveTransactions(
+          updated,
+          chosenPerson ? `Updated & saved entry under ${chosenPerson}` : 'Updated & saved transaction'
+        );
+        cancelEdit();
+      } else {
+        pushUndoSnapshot(items, 'add transaction');
+        items.unshift({
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          date: chosenDate,
+          type: chosenType,
+          method: chosenMethod,
+          category: chosenCategory,
+          person: chosenPerson,
+          amount: chosenAmount,
+          description: chosenNote,
+          created_at: new Date().toISOString()
+        });
+        saveTransactions(
+          items,
+          chosenPerson
+            ? `Added & saved directly to ${chosenPerson}'s section`
+            : 'Added & saved to All Transactions'
+        );
+        document.getElementById('person').value = '';
+        document.getElementById('amount').value = '';
+        document.getElementById('description').value = '';
+      }
+
+      renderCategoryDropdown(chosenCategory);
+      renderAll();
+    }
+
+    function deleteTx(id) {
+      const items = getTransactions();
+      pushUndoSnapshot(items, 'delete transaction');
+
+      const editId = document.getElementById('edit-tx-id').value;
+      if (editId === id) {
+        cancelEdit();
+      }
+      const filtered = items.filter((tx) => tx.id !== id);
+      saveTransactions(filtered, 'Deleted transaction from storage');
+      renderAll();
+    }
+
+    function clearAllData() {
+      const items = getTransactions();
+      if (confirm('Delete all saved transactions from this browser?')) {
+        pushUndoSnapshot(items, 'clear all transactions');
+        localStorage.removeItem(STORAGE_KEY);
+        cancelEdit();
+        updateUndoUi();
+        setSaveStatus('All transactions cleared (click Undo to restore).', false);
+        renderAll();
+      }
+    }
+
+    function downloadCsv() {
+      const allItems = getTransactions();
+      const selectedMonth = document.getElementById('month-filter').value;
+      const selectedMethod = document.getElementById('method-filter').value;
+
+      const rows = allItems.filter((tx) => {
+        const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
+        const methodMatch = selectedMethod === 'all' || (tx.method || 'E-Transfer') === selectedMethod;
+        return monthMatch && methodMatch;
+      });
+
+      const headers = ['Month', 'Date', 'Type', 'Method', 'Category', 'Person', 'Note', 'Amount'];
+      const csvLines = [
+        headers.join(','),
+        ...rows.map((tx) => {
+          const dateStr = getTxDateStr(tx);
+          const month = getMonthKeyFromDateStr(dateStr);
+          const amt = (parseFloat(tx.amount) || 0).toFixed(2);
+          const fields = [
+            month,
+            dateStr,
+            tx.type,
+            tx.method || 'E-Transfer',
+            tx.category || 'Other',
+            tx.person || '',
+            tx.description || '',
+            amt
+          ];
+          return fields.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
+        })
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `finance-report-${selectedMonth}-${selectedMethod}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
