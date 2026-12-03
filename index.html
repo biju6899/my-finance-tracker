@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Personal Finance Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen" onclick="closeContextMenu()">
   <div class="max-w-5xl mx-auto py-8 px-4 space-y-6">
@@ -46,11 +47,11 @@
 
     <!-- SAVE STATUS & STORAGE COUNTER -->
     <div class="bg-white px-4 py-2.5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-2 text-xs">
-      <span id="save-status" class="font-medium text-emerald-700">Ready — all changes save automatically to browser storage.</span>
+      <span id="save-status" class="font-medium text-emerald-700">Connecting to Supabase...</span>
       <span id="storage-counter" class="text-slate-500">0 saved total (0 general · 0 person)</span>
     </div>
 
-    <!-- FRONT PAGE MAIN SUMMARY CARDS -->
+    <!-- FRONT PAGE MAIN SUMMARY CARDS (NON-PERSON TRANSACTIONS ONLY) -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
         <p id="label-in" class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Total Incoming</p>
@@ -249,6 +250,10 @@
   </div>
 
   <script>
+    const SUPABASE_URL = 'https://wfaptoywfhvaxrszostd.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const TABLE_NAME = 'transactions';
+
     const STORAGE_KEY = 'finance_portal_transactions_v1';
     const UNDO_STACK_KEY = 'finance_portal_undo_stack_v1';
     const CATEGORIES_KEY = 'finance_portal_categories_v1';
@@ -265,6 +270,15 @@
       'Other'
     ];
 
+    const supabaseClient =
+      window.supabase &&
+      SUPABASE_URL.startsWith('https://') &&
+      SUPABASE_ANON_KEY &&
+      SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_KEY'
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        : null;
+
+    let cachedTransactions = [];
     let activeContextTxId = null;
 
     function isNonRecoverableFee(tx) {
@@ -299,13 +313,13 @@
       } catch {}
     }
 
-    function undoLastChange() {
+    async function undoLastChange() {
       const stack = getUndoStack();
       if (!stack.length) return;
       const last = stack.pop();
       localStorage.setItem(UNDO_STACK_KEY, JSON.stringify(stack));
       cancelEdit();
-      saveTransactions(last.items || [], `Undid ${last.label || 'last change'}`);
+      await saveTransactions(last.items || [], `Undid ${last.label || 'last change'}`);
       renderAll();
     }
 
@@ -429,27 +443,124 @@
       }, 2500);
     }
 
-    function getTransactions() {
+    function getLocalTransactions() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return Array.isArray(raw) ? raw : [];
       } catch {
         return [];
       }
     }
 
-    function saveTransactions(items, statusText = 'Saved to browser storage.') {
+    function writeLocalTransactions(items) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-        const verify = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        updateUndoUi();
-        if (Array.isArray(verify) && verify.length === items.length) {
-          setSaveStatus(`${statusText} (${new Date().toLocaleTimeString()})`, false);
-          return true;
+      } catch {}
+    }
+
+    function getTransactions() {
+      return cachedTransactions;
+    }
+
+    function normalizeTx(tx) {
+      return {
+        id: String(tx.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))),
+        date: getTxDateStr(tx),
+        type: tx.type === 'incoming' ? 'incoming' : 'outgoing',
+        method: tx.method || 'E-Transfer',
+        category: String(tx.category || 'Other').trim() || 'Other',
+        person: String(tx.person || '').trim(),
+        amount: Number(parseFloat(tx.amount) || 0),
+        description: String(tx.description || '').trim(),
+        created_at: tx.created_at || new Date().toISOString()
+      };
+    }
+
+    async function loadFromSupabaseAndAutoSync() {
+      const localItems = getLocalTransactions().map(normalizeTx);
+      cachedTransactions = localItems;
+
+      if (!supabaseClient) {
+        setSaveStatus('Set SUPABASE_ANON_KEY in index.html to sync across laptop & phone (using local browser storage).', true);
+        return;
+      }
+
+      try {
+        const { data: remoteRows, error: selectError } = await supabaseClient
+          .from(TABLE_NAME)
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (selectError) throw selectError;
+
+        const remoteItems = Array.isArray(remoteRows) ? remoteRows.map(normalizeTx) : [];
+        const remoteIds = new Set(remoteItems.map((r) => r.id));
+
+        // Auto-sync any localStorage transactions (including Akshay) not yet in Supabase
+        const missingLocally = localItems.filter((item) => !remoteIds.has(item.id));
+        if (missingLocally.length) {
+          const { error: upsertError } = await supabaseClient
+            .from(TABLE_NAME)
+            .upsert(missingLocally, { onConflict: 'id' });
+          if (upsertError) throw upsertError;
         }
-        setSaveStatus('Warning: Could not verify save in browser storage.', true);
-        return false;
-      } catch {
-        setSaveStatus('Error: Browser storage is full or blocked.', true);
+
+        const { data: syncedRows, error: reloadError } = await supabaseClient
+          .from(TABLE_NAME)
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (reloadError) throw reloadError;
+
+        const finalItems = Array.isArray(syncedRows) ? syncedRows.map(normalizeTx) : [];
+        cachedTransactions = finalItems;
+        writeLocalTransactions(finalItems);
+        setSaveStatus(`Synced with Supabase (${new Date().toLocaleTimeString()})`, false);
+      } catch (err) {
+        cachedTransactions = localItems;
+        setSaveStatus(`Supabase sync issue: ${err.message || 'Check table & RLS policy'}`, true);
+      }
+    }
+
+    async function saveTransactions(items, statusText = 'Saved & synced.') {
+      const normalized = (items || []).map(normalizeTx);
+      cachedTransactions = normalized;
+      writeLocalTransactions(normalized);
+      updateUndoUi();
+
+      if (!supabaseClient) {
+        setSaveStatus(`${statusText} (Local only — add SUPABASE_ANON_KEY for phone sync) (${new Date().toLocaleTimeString()})`, true);
+        return true;
+      }
+
+      try {
+        const { data: remoteRows, error: fetchErr } = await supabaseClient.from(TABLE_NAME).select('id');
+        if (fetchErr) throw fetchErr;
+
+        const keepIds = new Set(normalized.map((tx) => tx.id));
+        const idsToDelete = (remoteRows || [])
+          .map((r) => r.id)
+          .filter((id) => !keepIds.has(id));
+
+        if (idsToDelete.length) {
+          const { error: delErr } = await supabaseClient
+            .from(TABLE_NAME)
+            .delete()
+            .in('id', idsToDelete);
+          if (delErr) throw delErr;
+        }
+
+        if (normalized.length) {
+          const { error: upsertErr } = await supabaseClient
+            .from(TABLE_NAME)
+            .upsert(normalized, { onConflict: 'id' });
+          if (upsertErr) throw upsertErr;
+        }
+
+        setSaveStatus(`${statusText} (${new Date().toLocaleTimeString()})`, false);
+        return true;
+      } catch (err) {
+        setSaveStatus(`Sync error: ${err.message || 'Could not save to Supabase'}`, true);
         return false;
       }
     }
@@ -610,8 +721,8 @@
       };
     }
 
-    function settlePersonBalance(personName, actionType) {
-      const allItems = getTransactions();
+    async function settlePersonBalance(personName, actionType) {
+      const allItems = [...getTransactions()];
       const targetKey = personName.trim().toLowerCase();
       const personTxs = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() === targetKey);
       const ledger = computePersonMonthlyLedger(personTxs);
@@ -629,7 +740,7 @@
           amount: Number(ledger.creditToTake.toFixed(2)),
           created_at: new Date().toISOString()
         });
-        saveTransactions(allItems, `Marked paid for ${personName.trim()}`);
+        await saveTransactions(allItems, `Marked paid for ${personName.trim()}`);
         renderAll();
       } else if (actionType === 'i_paid' && ledger.debitToPay > 0) {
         pushUndoSnapshot(allItems, `mark paid for ${personName.trim()}`);
@@ -644,7 +755,7 @@
           amount: Number(ledger.debitToPay.toFixed(2)),
           created_at: new Date().toISOString()
         });
-        saveTransactions(allItems, `Marked paid for ${personName.trim()}`);
+        await saveTransactions(allItems, `Marked paid for ${personName.trim()}`);
         renderAll();
       }
     }
@@ -878,8 +989,11 @@
         .slice()
         .sort((a, b) => getTxDateStr(b).localeCompare(getTxDateStr(a)));
 
+      // Only non-person transactions count toward Total Incoming, Total Outgoing, and Total Net Balance
       const monthFilteredForCards = methodFilteredAll.filter(
-        (tx) => selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth
+        (tx) =>
+          !hasPersonName(tx) &&
+          (selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth)
       );
 
       let totalIn = 0;
@@ -964,7 +1078,7 @@
       document.getElementById('cancel-edit-btn').classList.add('hidden');
     }
 
-    function saveTransactionForm(e) {
+    async function saveTransactionForm(e) {
       e.preventDefault();
       const editId = document.getElementById('edit-tx-id').value;
       const chosenDate = document.getElementById('tx-date').value || getTodayDateString();
@@ -976,7 +1090,7 @@
       const chosenNote = document.getElementById('description').value.trim();
 
       saveCustomCategoryName(chosenCategory);
-      const items = getTransactions();
+      const items = [...getTransactions()];
 
       if (editId) {
         pushUndoSnapshot(items, 'edit transaction');
@@ -994,7 +1108,7 @@
               }
             : tx
         );
-        saveTransactions(
+        await saveTransactions(
           updated,
           chosenPerson ? `Updated & saved entry under ${chosenPerson}` : 'Updated & saved transaction'
         );
@@ -1012,7 +1126,7 @@
           description: chosenNote,
           created_at: new Date().toISOString()
         });
-        saveTransactions(
+        await saveTransactions(
           items,
           chosenPerson
             ? `Added & saved directly to ${chosenPerson}'s section`
@@ -1027,8 +1141,8 @@
       renderAll();
     }
 
-    function deleteTx(id) {
-      const items = getTransactions();
+    async function deleteTx(id) {
+      const items = [...getTransactions()];
       pushUndoSnapshot(items, 'delete transaction');
 
       const editId = document.getElementById('edit-tx-id').value;
@@ -1036,18 +1150,16 @@
         cancelEdit();
       }
       const filtered = items.filter((tx) => tx.id !== id);
-      saveTransactions(filtered, 'Deleted transaction from storage');
+      await saveTransactions(filtered, 'Deleted transaction from storage');
       renderAll();
     }
 
-    function clearAllData() {
-      const items = getTransactions();
-      if (confirm('Delete all saved transactions from this browser?')) {
+    async function clearAllData() {
+      const items = [...getTransactions()];
+      if (confirm('Delete all saved transactions?')) {
         pushUndoSnapshot(items, 'clear all transactions');
-        localStorage.removeItem(STORAGE_KEY);
         cancelEdit();
-        updateUndoUi();
-        setSaveStatus('All transactions cleared (click Undo to restore).', false);
+        await saveTransactions([], 'All transactions cleared (click Undo to restore)');
         renderAll();
       }
     }
@@ -1093,7 +1205,13 @@
       URL.revokeObjectURL(url);
     }
 
-    renderAll();
+    async function initPortal() {
+      renderAll();
+      await loadFromSupabaseAndAutoSync();
+      renderAll();
+    }
+
+    initPortal();
   </script>
 </body>
 </html>
