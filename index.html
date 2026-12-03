@@ -12,7 +12,9 @@
     <div class="flex flex-wrap justify-between items-center gap-3">
       <div>
         <h1 class="text-2xl font-bold text-slate-900">My Finance Portal</h1>
-        <p class="text-xs text-slate-500">All transactions stay saved until you delete them. Monthly incoming, outgoing, and net balance are shown upfront.</p>
+        <p class="text-xs text-slate-500">
+          Entries with a Person Name go directly to Person Transactions &amp; Remaining Balances; entries without a Person Name appear in All Transactions.
+        </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -20,7 +22,7 @@
           <option value="all">All Months</option>
         </select>
         <select id="method-filter" onchange="renderAll()" class="border bg-white px-3 py-1.5 rounded-lg text-sm">
-          <option value="all">All Methods (E-Transfer & Cash)</option>
+          <option value="all">All Methods (E-Transfer &amp; Cash)</option>
           <option value="E-Transfer">E-Transfer</option>
           <option value="Cash">Cash</option>
         </select>
@@ -31,6 +33,12 @@
           Clear All
         </button>
       </div>
+    </div>
+
+    <!-- SAVE STATUS & STORAGE COUNTER -->
+    <div class="bg-white px-4 py-2.5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-2 text-xs">
+      <span id="save-status" class="font-medium text-emerald-700">Ready — all changes save automatically to browser storage.</span>
+      <span id="storage-counter" class="text-slate-500">0 saved total (0 general · 0 person)</span>
     </div>
 
     <!-- FRONT PAGE MAIN SUMMARY CARDS -->
@@ -44,7 +52,7 @@
         <p id="total-out" class="text-2xl font-bold text-rose-600 mt-1">$0.00</p>
       </div>
       <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
-        <p id="label-net" class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Net Balance</p>
+        <p id="label-net" class="text-xs uppercase tracking-wide text-slate-500 font-semibold">Total Net Balance</p>
         <p id="net-balance" class="text-2xl font-bold text-blue-700 mt-1">$0.00</p>
       </div>
     </div>
@@ -93,8 +101,8 @@
         </div>
 
         <div>
-          <label class="block text-xs text-slate-500 mb-1">Person Name</label>
-          <input id="person" type="text" placeholder="e.g. Akshay, Rahul" class="border p-2 rounded-lg text-sm w-full" />
+          <label class="block text-xs text-slate-500 mb-1">Person Name (Routes to Person Section)</label>
+          <input id="person" type="text" placeholder="e.g. Akshay, Rahul (blank = All Transactions)" class="border p-2 rounded-lg text-sm w-full" />
         </div>
 
         <div>
@@ -138,7 +146,7 @@
     <!-- MONTHLY REPORT (EACH MONTH INCOMING, OUTGOING & NET BALANCE) -->
     <div class="bg-white rounded-xl shadow-sm overflow-hidden">
       <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center">
-        <h2 class="font-semibold text-slate-800">Monthly Summary (Incoming, Outgoing & Net Balance)</h2>
+        <h2 class="font-semibold text-slate-800">Monthly Summary (Incoming, Outgoing &amp; Net Balance)</h2>
         <span class="text-xs text-slate-500">All recorded months</span>
       </div>
       <div class="overflow-x-auto">
@@ -156,16 +164,19 @@
       </div>
     </div>
 
-    <!-- ALL TRANSACTIONS TABLE WITH EDIT & DELETE -->
+    <!-- ALL TRANSACTIONS TABLE (NON-PERSON TRANSACTIONS ONLY) -->
     <div class="bg-white rounded-xl shadow-sm overflow-hidden">
       <div class="px-4 py-3 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
-        <h2 class="font-semibold text-slate-800">All Transactions</h2>
+        <div>
+          <h2 class="font-semibold text-slate-800">All Transactions</h2>
+          <p class="text-xs text-slate-500">Only entries without a Person Name appear here. Named person entries go to Person Transactions &amp; Remaining Balances.</p>
+        </div>
         <input
           id="tx-search"
           type="text"
           oninput="renderAll()"
-          placeholder="Search person, category, or note..."
-          class="border bg-white px-3 py-1 rounded-lg text-xs w-full sm:w-60"
+          placeholder="Search category or note..."
+          class="border bg-white px-3 py-1 rounded-lg text-xs w-full sm:w-56"
         />
       </div>
       <div class="overflow-x-auto">
@@ -176,7 +187,6 @@
               <th class="p-3">Type</th>
               <th class="p-3">Method</th>
               <th class="p-3">Category</th>
-              <th class="p-3">Person</th>
               <th class="p-3">Note</th>
               <th class="p-3 text-right">Amount</th>
               <th class="p-3 text-right">Actions</th>
@@ -187,13 +197,13 @@
       </div>
     </div>
 
-    <!-- PER-PERSON SECTION: TRANSACTIONS, ROLLING MONTHLY CREDIT/DEBIT & ONE-CLICK SETTLE -->
+    <!-- PER-PERSON SECTION: DIRECT PERSON TRANSACTIONS & REMAINING BALANCE -->
     <div class="bg-white p-5 rounded-xl shadow-sm space-y-4">
       <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
         <div>
-          <h2 class="text-lg font-bold text-slate-800">Person Transactions & Remaining Balances</h2>
+          <h2 class="text-lg font-bold text-slate-800">Person Transactions &amp; Remaining Balances</h2>
           <p class="text-xs text-slate-500">
-            Shows every person's transactions in one place, carries unpaid <strong>Credit</strong> (you take from them) and <strong>Debit</strong> (you pay them) forward every month, and lets you mark paid with one click.
+            Every transaction with a Person Name goes directly here (not in All Transactions). Shows incoming, outgoing, carried-forward <strong>Credit</strong> / <strong>Debit</strong>, and one-click <strong>Mark Paid</strong>.
           </p>
         </div>
         <input
@@ -223,6 +233,13 @@
       'Fee',
       'Other'
     ];
+
+    function setSaveStatus(message, isError = false) {
+      const el = document.getElementById('save-status');
+      if (!el) return;
+      el.textContent = message;
+      el.className = isError ? 'font-medium text-rose-600' : 'font-medium text-emerald-700';
+    }
 
     function getTodayDateString() {
       const now = new Date();
@@ -303,8 +320,24 @@
       }
     }
 
-    function saveTransactions(items) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    function saveTransactions(items, statusText = 'Saved to browser storage.') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        const verify = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (Array.isArray(verify) && verify.length === items.length) {
+          setSaveStatus(`${statusText} (${new Date().toLocaleTimeString()})`, false);
+          return true;
+        }
+        setSaveStatus('Warning: Could not verify save in browser storage.', true);
+        return false;
+      } catch {
+        setSaveStatus('Error: Browser storage is full or blocked.', true);
+        return false;
+      }
+    }
+
+    function hasPersonName(tx) {
+      return Boolean((tx.person || '').trim());
     }
 
     function getTxDateStr(tx) {
@@ -402,12 +435,6 @@
         });
     }
 
-    /*
-     * Rolling month-by-month Credit & Debit calculation per person:
-     * - Outgoing ("Gave to" person): +Credit (they owe you / you have to take)
-     * - Incoming ("Took from" person): +Debit (you owe them / you have to pay)
-     * Any unpaid balance carries over into the next month automatically.
-     */
     function computePersonMonthlyLedger(personTxs) {
       const byMonth = {};
       personTxs.forEach((tx) => {
@@ -466,7 +493,7 @@
           amount: Number(ledger.creditToTake.toFixed(2)),
           created_at: new Date().toISOString()
         });
-        saveTransactions(allItems);
+        saveTransactions(allItems, `Settled credit for ${personName.trim()}`);
         renderAll();
       } else if (actionType === 'i_paid' && ledger.debitToPay > 0) {
         allItems.unshift({
@@ -480,7 +507,7 @@
           amount: Number(ledger.debitToPay.toFixed(2)),
           created_at: new Date().toISOString()
         });
-        saveTransactions(allItems);
+        saveTransactions(allItems, `Settled debit for ${personName.trim()}`);
         renderAll();
       }
     }
@@ -490,10 +517,10 @@
       const search = document.getElementById('person-search').value.trim().toLowerCase();
       grid.innerHTML = '';
 
+      const personOnlyItems = allItems.filter(hasPersonName);
       const allByPerson = {};
-      allItems.forEach((tx) => {
-        const personName = (tx.person || '').trim();
-        if (!personName) return;
+      personOnlyItems.forEach((tx) => {
+        const personName = tx.person.trim();
         const key = personName.toLowerCase();
         if (!allByPerson[key]) {
           allByPerson[key] = {
@@ -511,7 +538,7 @@
       if (!peopleList.length) {
         grid.innerHTML = `
           <div class="col-span-full p-6 text-center text-slate-400 border border-dashed rounded-xl">
-            No person entries yet. Enter a Person Name on a transaction to track their balance here.
+            No person transactions yet. Enter a Person Name when adding an entry and it will appear here (not in All Transactions).
           </div>
         `;
         return;
@@ -562,9 +589,16 @@
             return `
               <tr>
                 <td class="py-1.5 pr-2 whitespace-nowrap text-slate-700">${escapeHtml(formatDisplayDate(getTxDateStr(tx)))}</td>
-                <td class="py-1.5 px-2 text-slate-600">${escapeHtml(tx.category || 'Other')}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}</td>
-                <td class="py-1.5 pl-2 text-right font-semibold whitespace-nowrap ${isIn ? 'text-emerald-600' : 'text-rose-600'}">
+                <td class="py-1.5 px-2 text-slate-600">
+                  <span class="font-medium ${isIn ? 'text-emerald-700' : 'text-rose-700'}">${isIn ? 'In' : 'Out'}</span>
+                  · ${escapeHtml(tx.category || 'Other')}${tx.description ? ` · ${escapeHtml(tx.description)}` : ''}
+                </td>
+                <td class="py-1.5 px-2 text-right font-semibold whitespace-nowrap ${isIn ? 'text-emerald-600' : 'text-rose-600'}">
                   ${isIn ? '+' : '-'}$${amt.toFixed(2)}
+                </td>
+                <td class="py-1.5 pl-2 text-right whitespace-nowrap space-x-1.5">
+                  <button type="button" onclick="startEditTx('${tx.id}')" class="text-[11px] text-blue-600 font-medium hover:underline">Edit</button>
+                  <button type="button" onclick="deleteTx('${tx.id}')" class="text-[11px] text-rose-600 font-medium hover:underline">Delete</button>
                 </td>
               </tr>
             `;
@@ -651,25 +685,38 @@
       }
 
       const allItems = getTransactions();
+      const generalItems = allItems.filter((tx) => !hasPersonName(tx));
+      const personItems = allItems.filter(hasPersonName);
+
+      const counterEl = document.getElementById('storage-counter');
+      if (counterEl) {
+        counterEl.textContent = `${allItems.length} saved total (${generalItems.length} general · ${personItems.length} person)`;
+      }
+
       syncMonthDropdown(allItems);
 
       const selectedMonth = document.getElementById('month-filter').value;
       const selectedMethod = document.getElementById('method-filter').value;
       const searchText = (document.getElementById('tx-search')?.value || '').trim().toLowerCase();
 
-      const methodFiltered =
+      const methodFilteredAll =
         selectedMethod === 'all'
           ? allItems
           : allItems.filter((tx) => (tx.method || 'E-Transfer') === selectedMethod);
 
-      renderMonthlyReport(methodFiltered);
+      const methodFilteredGeneral =
+        selectedMethod === 'all'
+          ? generalItems
+          : generalItems.filter((tx) => (tx.method || 'E-Transfer') === selectedMethod);
 
-      const visibleTxs = methodFiltered
+      renderMonthlyReport(methodFilteredAll);
+
+      // All Transactions only shows entries without a Person Name
+      const visibleGeneralTxs = methodFilteredGeneral
         .filter((tx) => {
           const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
           const textMatch =
             !searchText ||
-            (tx.person || '').toLowerCase().includes(searchText) ||
             (tx.category || '').toLowerCase().includes(searchText) ||
             (tx.description || '').toLowerCase().includes(searchText);
           return monthMatch && textMatch;
@@ -677,7 +724,7 @@
         .slice()
         .sort((a, b) => getTxDateStr(b).localeCompare(getTxDateStr(a)));
 
-      const monthFilteredForCards = methodFiltered.filter(
+      const monthFilteredForCards = methodFilteredAll.filter(
         (tx) => selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth
       );
 
@@ -700,19 +747,18 @@
       const tbody = document.getElementById('tx-list');
       tbody.innerHTML = '';
 
-      if (!visibleTxs.length) {
+      if (!visibleGeneralTxs.length) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="8" class="p-4 text-center text-slate-400">No transactions match this filter.</td>
+            <td colspan="7" class="p-4 text-center text-slate-400">No general transactions here. Entries with a Person Name go directly to Person Transactions &amp; Remaining Balances below.</td>
           </tr>
         `;
       }
 
-      visibleTxs.forEach((tx) => {
+      visibleGeneralTxs.forEach((tx) => {
         const amt = parseFloat(tx.amount) || 0;
         const dateStr = getTxDateStr(tx);
         const method = tx.method || 'E-Transfer';
-        const personLabel = tx.person ? `${tx.type === 'outgoing' ? 'To: ' : 'From: '}${tx.person}` : '-';
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -720,7 +766,6 @@
           <td class="p-3 capitalize font-medium whitespace-nowrap ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
           <td class="p-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(method)}</span></td>
           <td class="p-3">${escapeHtml(tx.category || 'Other')}</td>
-          <td class="p-3 text-slate-700 font-medium">${escapeHtml(personLabel)}</td>
           <td class="p-3 text-slate-500">${escapeHtml(tx.description || '-')}</td>
           <td class="p-3 text-right font-semibold whitespace-nowrap">$${amt.toFixed(2)}</td>
           <td class="p-3 text-right whitespace-nowrap space-x-2">
@@ -748,10 +793,12 @@
       document.getElementById('amount').value = parseFloat(tx.amount) || '';
       document.getElementById('description').value = tx.description || '';
 
-      document.getElementById('form-title').textContent = 'Edit Transaction';
+      document.getElementById('form-title').textContent = tx.person
+        ? `Edit Person Transaction (${tx.person})`
+        : 'Edit Transaction';
       document.getElementById('submit-tx-btn').textContent = 'Update Entry';
       document.getElementById('cancel-edit-btn').classList.remove('hidden');
-      document.getElementById('tx-date').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('form-title').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     function cancelEdit() {
@@ -793,7 +840,10 @@
               }
             : tx
         );
-        saveTransactions(updated);
+        saveTransactions(
+          updated,
+          chosenPerson ? `Updated & saved entry under ${chosenPerson}` : 'Updated & saved transaction'
+        );
         cancelEdit();
       } else {
         items.unshift({
@@ -807,7 +857,12 @@
           description: chosenNote,
           created_at: new Date().toISOString()
         });
-        saveTransactions(items);
+        saveTransactions(
+          items,
+          chosenPerson
+            ? `Added & saved directly to ${chosenPerson}'s section`
+            : 'Added & saved to All Transactions'
+        );
         document.getElementById('person').value = '';
         document.getElementById('amount').value = '';
         document.getElementById('description').value = '';
@@ -823,7 +878,7 @@
         cancelEdit();
       }
       const filtered = getTransactions().filter((tx) => tx.id !== id);
-      saveTransactions(filtered);
+      saveTransactions(filtered, 'Deleted transaction from storage');
       renderAll();
     }
 
@@ -831,6 +886,7 @@
       if (confirm('Delete all saved transactions from this browser?')) {
         localStorage.removeItem(STORAGE_KEY);
         cancelEdit();
+        setSaveStatus('All transactions cleared from browser storage.', false);
         renderAll();
       }
     }
