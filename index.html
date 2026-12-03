@@ -7,11 +7,30 @@
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
-
   <!-- DIRECT DASHBOARD PORTAL VIEW -->
   <div id="portal-section" class="max-w-6xl mx-auto py-8 px-4">
-    <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
-      <h1 class="text-2xl font-bold">My Finance Portal</h1>
+    <!-- HEADER & VIEW TABS -->
+    <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-bold">My Finance Portal</h1>
+        <div class="inline-flex rounded-lg bg-slate-200 p-1 text-sm">
+          <button
+            id="tab-main"
+            onclick="switchView('main')"
+            class="px-3 py-1 rounded-md font-medium bg-white text-slate-800 shadow-sm"
+          >
+            Main Dashboard
+          </button>
+          <button
+            id="tab-stored"
+            onclick="switchView('stored')"
+            class="px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900"
+          >
+            Stored / Excluded (<span id="stored-count">0</span>)
+          </button>
+        </div>
+      </div>
+
       <div class="flex flex-wrap items-center gap-2">
         <select id="month-filter" onchange="renderAll()" class="border bg-white px-3 py-1.5 rounded text-sm">
           <option value="all">All Months</option>
@@ -30,122 +49,183 @@
       </div>
     </div>
 
-    <!-- MAIN KPI CARDS (FOR SELECTED VIEW) -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
-        <p id="label-in" class="text-sm text-slate-500">Total Incoming</p>
-        <p id="total-in" class="text-2xl font-bold text-emerald-600">$0.00</p>
-      </div>
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-rose-500">
-        <p id="label-out" class="text-sm text-slate-500">Total Outgoing</p>
-        <p id="total-out" class="text-2xl font-bold text-rose-600">$0.00</p>
-      </div>
-      <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
-        <p id="label-net" class="text-sm text-slate-500">Net Balance</p>
-        <p id="net-balance" class="text-2xl font-bold text-slate-800">$0.00</p>
-      </div>
-    </div>
-
-    <!-- PREVIOUS MONTH SNAPSHOT BANNER -->
-    <div class="bg-white p-4 rounded-xl shadow-sm mb-6 flex flex-wrap justify-between items-center gap-3 border border-slate-200">
-      <div>
-        <p class="text-xs uppercase tracking-wide text-slate-400 font-semibold">Previous Month Snapshot</p>
-        <p id="prev-month-title" class="text-sm font-medium text-slate-700">Previous Month</p>
-      </div>
-      <div class="flex flex-wrap gap-6 text-sm">
-        <div>
-          <span class="text-slate-500">Incoming: </span>
-          <span id="prev-month-in" class="font-bold text-emerald-600">$0.00</span>
+    <!-- MAIN VIEW SECTION -->
+    <div id="main-view">
+      <!-- MAIN KPI CARDS (FOR SELECTED VIEW) -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+          <p id="label-in" class="text-sm text-slate-500">Total Incoming</p>
+          <p id="total-in" class="text-2xl font-bold text-emerald-600">$0.00</p>
         </div>
-        <div>
-          <span class="text-slate-500">Outgoing: </span>
-          <span id="prev-month-out" class="font-bold text-rose-600">$0.00</span>
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-rose-500">
+          <p id="label-out" class="text-sm text-slate-500">Total Outgoing</p>
+          <p id="total-out" class="text-2xl font-bold text-rose-600">$0.00</p>
         </div>
-        <div>
-          <span class="text-slate-500">Net: </span>
-          <span id="prev-month-net" class="font-bold text-slate-800">$0.00</span>
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-500">
+          <p id="label-net" class="text-sm text-slate-500">Net Balance</p>
+          <p id="net-balance" class="text-2xl font-bold text-slate-800">$0.00</p>
         </div>
       </div>
-    </div>
 
-    <!-- ADD TRANSACTION FORM -->
-    <div class="bg-white p-5 rounded-xl shadow-sm mb-6">
-      <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
-        <input id="tx-date" type="date" required class="border p-2 rounded text-sm" title="Transaction Date" />
+      <!-- PREVIOUS MONTH SNAPSHOT BANNER -->
+      <div class="bg-white p-4 rounded-xl shadow-sm mb-6 flex flex-wrap justify-between items-center gap-3 border border-slate-200">
+        <div>
+          <p class="text-xs uppercase tracking-wide text-slate-400 font-semibold">Previous Month Snapshot</p>
+          <p id="prev-month-title" class="text-sm font-medium text-slate-700">Previous Month</p>
+        </div>
+        <div class="flex flex-wrap gap-6 text-sm">
+          <div>
+            <span class="text-slate-500">Incoming: </span>
+            <span id="prev-month-in" class="font-bold text-emerald-600">$0.00</span>
+          </div>
+          <div>
+            <span class="text-slate-500">Outgoing: </span>
+            <span id="prev-month-out" class="font-bold text-rose-600">$0.00</span>
+          </div>
+          <div>
+            <span class="text-slate-500">Net: </span>
+            <span id="prev-month-net" class="font-bold text-slate-800">$0.00</span>
+          </div>
+        </div>
+      </div>
 
-        <select id="type" class="border p-2 rounded text-sm">
-          <option value="incoming">Incoming (+ / Gave me)</option>
-          <option value="outgoing">Outgoing (- / Gave to)</option>
-        </select>
-
-        <select id="payment-method" class="border p-2 rounded text-sm">
-          <option value="E-Transfer">E-Transfer</option>
-          <option value="Cash">Cash</option>
-        </select>
-
-        <select id="category" required class="border p-2 rounded text-sm" title="Category"></select>
-
-        <input id="person" type="text" placeholder="Person Name (e.g. Alex)" class="border p-2 rounded text-sm" />
-
-        <input id="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required class="border p-2 rounded text-sm" />
-
-        <button type="submit" class="bg-blue-600 text-white rounded font-medium py-2 px-3 text-sm hover:bg-blue-700">
-          Add Entry
-        </button>
-
-        <input id="description" type="text" placeholder="Note / details (optional)" class="border p-2 rounded text-sm sm:col-span-2 lg:col-span-5" />
-
-        <div class="flex gap-2 sm:col-span-2">
-          <input id="new-category-input" type="text" placeholder="New category name..." class="border p-2 rounded text-sm w-full" />
-          <button type="button" onclick="addCustomCategory()" class="bg-slate-800 text-white rounded px-3 py-2 text-sm whitespace-nowrap hover:bg-slate-900">
-            + Category
+      <!-- ADD TRANSACTION FORM -->
+      <div class="bg-white p-5 rounded-xl shadow-sm mb-6">
+        <form onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+          <input id="tx-date" type="date" required class="border p-2 rounded text-sm" title="Transaction Date" />
+          <select id="type" class="border p-2 rounded text-sm">
+            <option value="incoming">Incoming (+ / Gave me)</option>
+            <option value="outgoing">Outgoing (- / Gave to)</option>
+          </select>
+          <select id="payment-method" class="border p-2 rounded text-sm">
+            <option value="E-Transfer">E-Transfer</option>
+            <option value="Cash">Cash</option>
+          </select>
+          <select id="category" onchange="handleCategoryChange()" required class="border p-2 rounded text-sm" title="Category"></select>
+          <input id="person" type="text" placeholder="Person Name (e.g. Alex)" class="border p-2 rounded text-sm" />
+          <input id="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required class="border p-2 rounded text-sm" />
+          <button type="submit" class="bg-blue-600 text-white rounded font-medium py-2 px-3 text-sm hover:bg-blue-700">
+            Add Entry
           </button>
+
+          <input id="description" type="text" placeholder="Note / details (optional)" class="border p-2 rounded text-sm sm:col-span-2 lg:col-span-4" />
+
+          <label class="flex items-center gap-2 text-xs text-slate-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded cursor-pointer sm:col-span-2 lg:col-span-1">
+            <input id="exclude-from-totals" type="checkbox" class="rounded text-amber-600" />
+            <span>Store separately (exclude)</span>
+          </label>
+
+          <div class="flex gap-2 sm:col-span-2">
+            <input id="new-category-input" type="text" placeholder="New category name..." class="border p-2 rounded text-sm w-full" />
+            <button type="button" onclick="addCustomCategory()" class="bg-slate-800 text-white rounded px-3 py-2 text-sm whitespace-nowrap hover:bg-slate-900">
+              + Category
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- MONTHLY REPORT BREAKDOWN -->
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
+        <div class="px-4 py-3 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
+          <h2 class="font-semibold text-slate-700">Monthly Report (Active Entries Only)</h2>
+          <span id="method-summary-badge" class="text-xs text-slate-500">E-Transfer & Cash combined</span>
         </div>
-      </form>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b text-sm text-slate-600">
+              <tr>
+                <th class="p-3">Month</th>
+                <th class="p-3 text-right">Incoming</th>
+                <th class="p-3 text-right">Outgoing</th>
+                <th class="p-3 text-right">Net</th>
+              </tr>
+            </thead>
+            <tbody id="monthly-report-body" class="divide-y text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- MAIN TRANSACTION TABLE -->
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b bg-slate-50 flex justify-between items-center">
+          <h2 class="font-semibold text-slate-700">Transactions</h2>
+          <span class="text-xs text-slate-400">Excluded/stored items are hidden here</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b text-sm text-slate-600">
+              <tr>
+                <th class="p-3">Date</th>
+                <th class="p-3">Type</th>
+                <th class="p-3">Method</th>
+                <th class="p-3">Category</th>
+                <th class="p-3">Person</th>
+                <th class="p-3">Note</th>
+                <th class="p-3 text-right">Amount</th>
+                <th class="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tx-list" class="divide-y text-sm"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
-    <!-- MONTHLY REPORT BREAKDOWN -->
-    <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-6">
-      <div class="px-4 py-3 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
-        <h2 class="font-semibold text-slate-700">Monthly Report</h2>
-        <span id="method-summary-badge" class="text-xs text-slate-500">E-Transfer & Cash combined</span>
+    <!-- STORED / EXCLUDED TRANSACTIONS SECTION -->
+    <div id="stored-view" class="hidden">
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <h2 class="font-semibold text-amber-900">Stored / Excluded Transactions</h2>
+          <p class="text-xs text-amber-700">These entries are saved in storage and are NOT included in your front-page Incoming, Outgoing, or Net Balance.</p>
+        </div>
+        <div class="flex gap-6 text-sm">
+          <div>
+            <span class="text-amber-800">Stored Incoming: </span>
+            <span id="stored-total-in" class="font-bold text-emerald-700">$0.00</span>
+          </div>
+          <div>
+            <span class="text-amber-800">Stored Outgoing: </span>
+            <span id="stored-total-out" class="font-bold text-rose-700">$0.00</span>
+          </div>
+        </div>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead class="bg-slate-50 border-b text-sm text-slate-600">
-            <tr>
-              <th class="p-3">Month</th>
-              <th class="p-3 text-right">Incoming</th>
-              <th class="p-3 text-right">Outgoing</th>
-              <th class="p-3 text-right">Net</th>
-            </tr>
-          </thead>
-          <tbody id="monthly-report-body" class="divide-y text-sm"></tbody>
-        </table>
-      </div>
-    </div>
 
-    <!-- TRANSACTION TABLE -->
-    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-      <div class="px-4 py-3 border-b bg-slate-50">
-        <h2 class="font-semibold text-slate-700">Transactions</h2>
+      <!-- SEARCH & CATEGORY FILTER FOR STORED ITEMS -->
+      <div class="bg-white p-4 rounded-xl shadow-sm mb-6 flex flex-wrap gap-3 items-center">
+        <input
+          id="stored-search"
+          type="text"
+          oninput="renderAll()"
+          placeholder="Search category (e.g. Fee), person, or note..."
+          class="border p-2 rounded text-sm flex-1 min-w-[220px]"
+        />
+        <select id="stored-category-filter" onchange="renderAll()" class="border bg-white px-3 py-2 rounded text-sm">
+          <option value="all">All Stored Categories</option>
+        </select>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead class="bg-slate-50 border-b text-sm text-slate-600">
-            <tr>
-              <th class="p-3">Date</th>
-              <th class="p-3">Type</th>
-              <th class="p-3">Method</th>
-              <th class="p-3">Category</th>
-              <th class="p-3">Person</th>
-              <th class="p-3">Note</th>
-              <th class="p-3 text-right">Amount</th>
-              <th class="p-3"></th>
-            </tr>
-          </thead>
-          <tbody id="tx-list" class="divide-y text-sm"></tbody>
-        </table>
+
+      <!-- STORED TRANSACTION TABLE -->
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b bg-slate-50">
+          <h2 class="font-semibold text-slate-700">Stored Entries</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b text-sm text-slate-600">
+              <tr>
+                <th class="p-3">Date</th>
+                <th class="p-3">Type</th>
+                <th class="p-3">Method</th>
+                <th class="p-3">Category</th>
+                <th class="p-3">Person</th>
+                <th class="p-3">Note</th>
+                <th class="p-3 text-right">Amount</th>
+                <th class="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="stored-tx-list" class="divide-y text-sm"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
@@ -161,8 +241,34 @@
       'Dining',
       'Transport',
       'Personal Loan / Transfer',
+      'Fee',
       'Other'
     ];
+    // Categories that automatically default to "Store separately (exclude)"
+    const AUTO_EXCLUDE_CATEGORIES = ['Fee'];
+
+    let currentView = 'main';
+
+    function switchView(view) {
+      currentView = view;
+      const mainView = document.getElementById('main-view');
+      const storedView = document.getElementById('stored-view');
+      const tabMain = document.getElementById('tab-main');
+      const tabStored = document.getElementById('tab-stored');
+
+      if (view === 'main') {
+        mainView.classList.remove('hidden');
+        storedView.classList.add('hidden');
+        tabMain.className = 'px-3 py-1 rounded-md font-medium bg-white text-slate-800 shadow-sm';
+        tabStored.className = 'px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+      } else {
+        mainView.classList.add('hidden');
+        storedView.classList.remove('hidden');
+        tabStored.className = 'px-3 py-1 rounded-md font-medium bg-white text-slate-800 shadow-sm';
+        tabMain.className = 'px-3 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+      }
+      renderAll();
+    }
 
     function getTodayDateString() {
       const now = new Date();
@@ -213,6 +319,15 @@
         select.appendChild(opt);
       });
       select.value = cats.includes(current) ? current : 'Groceries';
+      handleCategoryChange();
+    }
+
+    function handleCategoryChange() {
+      const cat = document.getElementById('category').value;
+      const checkbox = document.getElementById('exclude-from-totals');
+      if (AUTO_EXCLUDE_CATEGORIES.some((c) => c.toLowerCase() === cat.toLowerCase())) {
+        checkbox.checked = true;
+      }
     }
 
     function addCustomCategory() {
@@ -235,303 +350,3 @@
     function saveTransactions(items) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     }
-
-    function getTxDateStr(tx) {
-      if (tx.date && /^\d{4}-\d{2}-\d{2}$/.test(tx.date)) {
-        return tx.date;
-      }
-      if (tx.created_at) {
-        const d = new Date(tx.created_at);
-        if (!Number.isNaN(d.getTime())) {
-          const y = d.getFullYear();
-          const m = String(d.getMonth() + 1).padStart(2, '0');
-          const day = String(d.getDate()).padStart(2, '0');
-          return `${y}-${m}-${day}`;
-        }
-      }
-      return getTodayDateString();
-    }
-
-    function getMonthKeyFromDateStr(dateStr) {
-      if (!dateStr || dateStr.length < 7) return 'Unknown';
-      return dateStr.slice(0, 7);
-    }
-
-    function getPreviousMonthKey(referenceMonthKey) {
-      const parts = referenceMonthKey.split('-');
-      let year = parseInt(parts[0], 10);
-      let month = parseInt(parts[1], 10) - 1;
-      if (month < 1) {
-        month = 12;
-        year -= 1;
-      }
-      return `${year}-${String(month).padStart(2, '0')}`;
-    }
-
-    function formatDisplayDate(dateStr) {
-      const parts = dateStr.split('-');
-      if (parts.length !== 3) return dateStr;
-      const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-      return Number.isNaN(dt.getTime()) ? dateStr : dt.toLocaleDateString();
-    }
-
-    function syncMonthDropdown(items) {
-      const select = document.getElementById('month-filter');
-      const previousValue = select.value || 'all';
-      const months = Array.from(new Set(items.map((tx) => getMonthKeyFromDateStr(getTxDateStr(tx)))))
-        .filter((m) => m !== 'Unknown')
-        .sort()
-        .reverse();
-
-      select.innerHTML = '<option value="all">All Months</option>';
-      months.forEach((m) => {
-        const opt = document.createElement('option');
-        opt.value = m;
-        opt.textContent = m;
-        select.appendChild(opt);
-      });
-
-      if (previousValue === 'all' || months.includes(previousValue)) {
-        select.value = previousValue;
-      } else {
-        select.value = 'all';
-      }
-    }
-
-    function renderPreviousMonthSnapshot(items, selectedMonth) {
-      const baseMonth = selectedMonth !== 'all'
-        ? selectedMonth
-        : getTodayDateString().slice(0, 7);
-      const prevKey = getPreviousMonthKey(baseMonth);
-
-      let prevIn = 0;
-      let prevOut = 0;
-
-      items.forEach((tx) => {
-        const key = getMonthKeyFromDateStr(getTxDateStr(tx));
-        if (key === prevKey) {
-          const amt = parseFloat(tx.amount) || 0;
-          if (tx.type === 'incoming') prevIn += amt;
-          else prevOut += amt;
-        }
-      });
-
-      const prevNet = prevIn - prevOut;
-      document.getElementById('prev-month-title').textContent = `Month: ${prevKey} (before ${baseMonth})`;
-      document.getElementById('prev-month-in').textContent = `$${prevIn.toFixed(2)}`;
-      document.getElementById('prev-month-out').textContent = `$${prevOut.toFixed(2)}`;
-      const netEl = document.getElementById('prev-month-net');
-      netEl.textContent = `$${prevNet.toFixed(2)}`;
-      netEl.className = `font-bold ${prevNet >= 0 ? 'text-slate-800' : 'text-rose-600'}`;
-    }
-
-    function renderMonthlyReport(items) {
-      const reportBody = document.getElementById('monthly-report-body');
-      reportBody.innerHTML = '';
-
-      if (!items.length) {
-        reportBody.innerHTML = `
-          <tr>
-            <td colspan="4" class="p-4 text-center text-slate-400">No monthly data yet.</td>
-          </tr>
-        `;
-        return;
-      }
-
-      const grouped = {};
-      items.forEach((tx) => {
-        const key = getMonthKeyFromDateStr(getTxDateStr(tx));
-        if (!grouped[key]) grouped[key] = { incoming: 0, outgoing: 0 };
-        const amt = parseFloat(tx.amount) || 0;
-        if (tx.type === 'incoming') grouped[key].incoming += amt;
-        else grouped[key].outgoing += amt;
-      });
-
-      const sortedKeys = Object.keys(grouped).sort().reverse();
-      sortedKeys.forEach((monthKey) => {
-        const inc = grouped[monthKey].incoming;
-        const out = grouped[monthKey].outgoing;
-        const net = inc - out;
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td class="p-3 font-medium">${escapeHtml(monthKey)}</td>
-          <td class="p-3 text-right text-emerald-600 font-medium">$${inc.toFixed(2)}</td>
-          <td class="p-3 text-right text-rose-600 font-medium">$${out.toFixed(2)}</td>
-          <td class="p-3 text-right font-semibold ${net >= 0 ? 'text-slate-800' : 'text-rose-600'}">$${net.toFixed(2)}</td>
-        `;
-        reportBody.appendChild(tr);
-      });
-    }
-
-    function renderAll() {
-      setDefaultDateInput();
-      renderCategoryDropdown();
-
-      const allItems = getTransactions();
-      syncMonthDropdown(allItems);
-
-      const selectedMonth = document.getElementById('month-filter').value;
-      const selectedMethod = document.getElementById('method-filter').value;
-
-      document.getElementById('method-summary-badge').textContent =
-        selectedMethod === 'all' ? 'E-Transfer & Cash combined' : `Filtered by: ${selectedMethod}`;
-
-      const methodFilteredAll = selectedMethod === 'all'
-        ? allItems
-        : allItems.filter((tx) => (tx.method || 'E-Transfer') === selectedMethod);
-
-      renderPreviousMonthSnapshot(methodFilteredAll, selectedMonth);
-      renderMonthlyReport(methodFilteredAll);
-
-      const visibleItems = methodFilteredAll
-        .filter((tx) => selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth)
-        .slice()
-        .sort((a, b) => getTxDateStr(b).localeCompare(getTxDateStr(a)));
-
-      const suffix = selectedMonth === 'all' ? 'Total' : selectedMonth;
-      document.getElementById('label-in').textContent = `${suffix} Incoming`;
-      document.getElementById('label-out').textContent = `${suffix} Outgoing`;
-      document.getElementById('label-net').textContent = `${suffix} Net Balance`;
-
-      let totalIn = 0;
-      let totalOut = 0;
-      const tbody = document.getElementById('tx-list');
-      tbody.innerHTML = '';
-
-      if (!visibleItems.length) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="8" class="p-4 text-center text-slate-400">No transactions for this selection.</td>
-          </tr>
-        `;
-      }
-
-      visibleItems.forEach((tx) => {
-        const amt = parseFloat(tx.amount) || 0;
-        if (tx.type === 'incoming') totalIn += amt;
-        else totalOut += amt;
-
-        const dateStr = getTxDateStr(tx);
-        const method = tx.method || 'E-Transfer';
-        const personLabel = tx.person
-          ? `${tx.type === 'outgoing' ? 'To: ' : 'From: '}${tx.person}`
-          : '-';
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td class="p-3 whitespace-nowrap">${escapeHtml(formatDisplayDate(dateStr))}</td>
-          <td class="p-3 capitalize font-medium whitespace-nowrap ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
-          <td class="p-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(method)}</span></td>
-          <td class="p-3">${escapeHtml(tx.category || 'Other')}</td>
-          <td class="p-3 text-slate-700 font-medium">${escapeHtml(personLabel)}</td>
-          <td class="p-3 text-slate-500">${escapeHtml(tx.description || '-')}</td>
-          <td class="p-3 text-right font-semibold whitespace-nowrap">$${amt.toFixed(2)}</td>
-          <td class="p-3 text-right whitespace-nowrap">
-            <button onclick="deleteTx('${tx.id}')" class="text-xs text-rose-500 hover:underline">Delete</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-
-      document.getElementById('total-in').textContent = `$${totalIn.toFixed(2)}`;
-      document.getElementById('total-out').textContent = `$${totalOut.toFixed(2)}`;
-      document.getElementById('net-balance').textContent = `$${(totalIn - totalOut).toFixed(2)}`;
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function addTransaction(e) {
-      e.preventDefault();
-      const chosenDate = document.getElementById('tx-date').value || getTodayDateString();
-      const chosenCategory = document.getElementById('category').value.trim() || 'Other';
-      saveCustomCategoryName(chosenCategory);
-
-      const items = getTransactions();
-      items.unshift({
-        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-        date: chosenDate,
-        type: document.getElementById('type').value,
-        method: document.getElementById('payment-method').value,
-        category: chosenCategory,
-        person: document.getElementById('person').value.trim(),
-        description: document.getElementById('description').value.trim(),
-        amount: parseFloat(document.getElementById('amount').value),
-        created_at: new Date().toISOString()
-      });
-      saveTransactions(items);
-
-      const keepDate = chosenDate;
-      const keepCategory = chosenCategory;
-      const keepMethod = document.getElementById('payment-method').value;
-      e.target.reset();
-      document.getElementById('tx-date').value = keepDate;
-      document.getElementById('payment-method').value = keepMethod;
-      renderCategoryDropdown(keepCategory);
-      renderAll();
-    }
-
-    function deleteTx(id) {
-      const filtered = getTransactions().filter((tx) => tx.id !== id);
-      saveTransactions(filtered);
-      renderAll();
-    }
-
-    function clearAllData() {
-      if (confirm('Delete all saved incoming and outgoing entries from this browser?')) {
-        localStorage.removeItem(STORAGE_KEY);
-        renderAll();
-      }
-    }
-
-    function downloadMonthlyCsv() {
-      const allItems = getTransactions();
-      const selectedMonth = document.getElementById('month-filter').value;
-      const selectedMethod = document.getElementById('method-filter').value;
-
-      const rows = allItems.filter((tx) => {
-        const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
-        const methodMatch = selectedMethod === 'all' || (tx.method || 'E-Transfer') === selectedMethod;
-        return monthMatch && methodMatch;
-      });
-
-      const headers = ['Month', 'Date', 'Type', 'Method', 'Category', 'Person', 'Note', 'Amount'];
-      const csvLines = [
-        headers.join(','),
-        ...rows.map((tx) => {
-          const dateStr = getTxDateStr(tx);
-          const month = getMonthKeyFromDateStr(dateStr);
-          const amt = (parseFloat(tx.amount) || 0).toFixed(2);
-          const fields = [
-            month,
-            dateStr,
-            tx.type,
-            tx.method || 'E-Transfer',
-            tx.category || 'Other',
-            tx.person || '',
-            tx.description || '',
-            amt
-          ];
-          return fields.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
-        })
-      ];
-
-      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `finance-report-${selectedMonth}-${selectedMethod}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    renderAll();
-  </script>
-</body>
-</html>
