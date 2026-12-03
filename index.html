@@ -748,14 +748,14 @@
         const actionButtonsHtml =
           fullLedger.creditToTake > 0
             ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'they_paid')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
-                 ${escapeHtml(p.name)} Paid All ($${fullLedger.creditToTake.toFixed(2)}) — Mark Paid
+                 Mark Paid
                </button>
                <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
                  Undo
                </button>`
             : fullLedger.debitToPay > 0
             ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'i_paid')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
-                 I Paid All ($${fullLedger.debitToPay.toFixed(2)}) — Mark Paid
+                 Mark Paid
                </button>
                <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
                  Undo
