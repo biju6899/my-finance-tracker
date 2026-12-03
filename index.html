@@ -211,7 +211,7 @@
         <div>
           <h2 class="text-lg font-bold text-slate-800">Person Transactions &amp; Remaining Balances</h2>
           <p class="text-xs text-slate-500">
-            Right-click any transaction row to Edit or Delete. <strong>Fee</strong> entries are recorded as paid fees (not coming back).
+            Right-click any transaction row to Edit or Delete. <strong>Fee</strong> entries are tracked as paid fees (not coming back).
           </p>
         </div>
         <input
@@ -251,7 +251,6 @@
   <script>
     const STORAGE_KEY = 'finance_portal_transactions_v1';
     const UNDO_STACK_KEY = 'finance_portal_undo_stack_v1';
-    const PERSON_BACKUP_KEY = 'finance_portal_person_backup_v1';
     const CATEGORIES_KEY = 'finance_portal_categories_v1';
     const DEFAULT_CATEGORIES = [
       'Fee',
@@ -295,58 +294,9 @@
           label: label || 'change',
           items: JSON.parse(JSON.stringify(currentItems || []))
         });
-        if (stack.length > 25) stack.shift();
+        if (stack.length > 50) stack.shift();
         localStorage.setItem(UNDO_STACK_KEY, JSON.stringify(stack));
       } catch {}
-    }
-
-    function getPersonBackupMap() {
-      try {
-        const map = JSON.parse(localStorage.getItem(PERSON_BACKUP_KEY));
-        return map && typeof map === 'object' ? map : {};
-      } catch {
-        return {};
-      }
-    }
-
-    function savePersonBackup(personName, personTxs) {
-      const cleanName = (personName || '').trim();
-      if (!cleanName || !Array.isArray(personTxs) || !personTxs.length) return;
-      try {
-        const map = getPersonBackupMap();
-        map[cleanName.toLowerCase()] = JSON.parse(JSON.stringify(personTxs));
-        localStorage.setItem(PERSON_BACKUP_KEY, JSON.stringify(map));
-      } catch {}
-    }
-
-    function undoAllPersonTransactions(personName) {
-      const cleanName = (personName || '').trim();
-      if (!cleanName) return;
-      const key = cleanName.toLowerCase();
-      const allItems = getTransactions();
-      const currentPersonTxs = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() === key);
-      const map = getPersonBackupMap();
-      const backupTxs = Array.isArray(map[key]) ? map[key] : null;
-
-      pushUndoSnapshot(allItems, `undo all ${cleanName} transactions`);
-
-      if (currentPersonTxs.length) {
-        savePersonBackup(cleanName, currentPersonTxs);
-        const remaining = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() !== key);
-        cancelEdit();
-        saveTransactions(remaining, `Undid all ${currentPersonTxs.length} transactions for ${cleanName}`);
-        renderAll();
-        return;
-      }
-
-      if (backupTxs && backupTxs.length) {
-        const existingIds = new Set(allItems.map((tx) => tx.id));
-        const toRestore = backupTxs.filter((tx) => !existingIds.has(tx.id));
-        delete map[key];
-        localStorage.setItem(PERSON_BACKUP_KEY, JSON.stringify(map));
-        saveTransactions([...toRestore, ...allItems], `Restored ${toRestore.length} transactions for ${cleanName}`);
-        renderAll();
-      }
     }
 
     function undoLastChange() {
@@ -613,7 +563,6 @@
         const amt = parseFloat(tx.amount) || 0;
 
         if (isNonRecoverableFee(tx)) {
-          // Fee paid out is a non-recoverable expense, not a credit to collect back
           if (tx.type === 'outgoing') {
             byMonth[mKey].outgoing += amt;
             byMonth[mKey].feePaid += amt;
@@ -703,7 +652,6 @@
     function renderPersonSection(allItems, selectedMonth, selectedMethod) {
       const grid = document.getElementById('person-cards-grid');
       const search = document.getElementById('person-search').value.trim().toLowerCase();
-      const backupMap = getPersonBackupMap();
       grid.innerHTML = '';
 
       const personOnlyItems = allItems.filter(hasPersonName);
@@ -735,9 +683,6 @@
 
       peopleList.forEach((p) => {
         const fullLedger = computePersonMonthlyLedger(p.allTxs);
-        const key = p.name.toLowerCase();
-        const hasBackup = Array.isArray(backupMap[key]) && backupMap[key].length > 0;
-        const allFeePaid = fullLedger.paidFeeTotal > 0 && fullLedger.creditToTake === 0 && fullLedger.debitToPay === 0;
 
         const matchingTxs = p.allTxs.filter((tx) => {
           const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
@@ -815,19 +760,10 @@
                <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
                  Undo
                </button>`
-            : allFeePaid
-            ? `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Paid Fee ($${fullLedger.paidFeeTotal.toFixed(2)})</span>
-               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-                 Undo
-               </button>`
-            : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Settled ($0.00)</span>
+            : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Paid Fee ($${fullLedger.paidFeeTotal.toFixed(2)})</span>
                <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
                  Undo
                </button>`;
-
-        const undoAllPersonBtnHtml = `<button type="button" onclick="undoAllPersonTransactions('${escapeHtml(p.name)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold hover:bg-slate-300">
-            ${hasBackup && !p.allTxs.length ? 'Redo All Person Tx' : 'Undo All Person Tx'}
-          </button>`;
 
         const card = document.createElement('div');
         card.className = 'border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3';
@@ -839,7 +775,6 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${actionButtonsHtml}
-              ${undoAllPersonBtnHtml}
             </div>
           </div>
 
