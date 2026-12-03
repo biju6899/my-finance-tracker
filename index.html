@@ -13,7 +13,7 @@
       <div>
         <h1 class="text-2xl font-bold text-slate-900">My Finance Portal</h1>
         <p class="text-xs text-slate-500">
-          Right-click any transaction for Edit or Delete. Fee entries are tracked as paid fees (not coming back).
+          Right-click any transaction for Edit or Delete. Click Undo multiple times to step back changes.
         </p>
       </div>
 
@@ -48,6 +48,46 @@
     <div class="bg-white px-4 py-2.5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-2 text-xs">
       <span id="save-status" class="font-medium text-emerald-700">Ready — all changes save automatically to browser storage.</span>
       <span id="storage-counter" class="text-slate-500">0 saved total (0 general · 0 person)</span>
+    </div>
+
+    <!-- NEXT-MONTH 1ST DATE MONTHLY REPORT CARD -->
+    <div id="first-of-month-card" class="hidden bg-white p-5 rounded-xl shadow-sm border-2 border-indigo-500 space-y-3">
+      <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
+        <div>
+          <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded">
+            1st of Month Summary
+          </span>
+          <h2 id="first-month-title" class="text-lg font-bold text-slate-900 mt-1">Previous Month Report</h2>
+          <p id="first-month-subtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button
+          type="button"
+          onclick="dismissFirstOfMonthCard()"
+          class="text-xs bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-300"
+        >
+          Dismiss
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+        <div class="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+          <span class="text-xs text-emerald-800 block">Last Month Incoming</span>
+          <span id="fom-in" class="text-lg font-bold text-emerald-700">$0.00</span>
+        </div>
+        <div class="bg-rose-50 p-3 rounded-lg border border-rose-200">
+          <span class="text-xs text-rose-800 block">Last Month Outgoing</span>
+          <span id="fom-out" class="text-lg font-bold text-rose-700">$0.00</span>
+        </div>
+        <div class="bg-blue-50 p-3 rounded-lg border border-blue-200">
+          <span class="text-xs text-blue-800 block">Last Month Net Balance</span>
+          <span id="fom-net" class="text-lg font-bold text-blue-700">$0.00</span>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-xs font-semibold text-slate-700 mb-1.5">Person Balances &amp; Paid Fees Overview</p>
+        <div id="fom-person-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+      </div>
     </div>
 
     <!-- FRONT PAGE MAIN SUMMARY CARDS -->
@@ -211,7 +251,7 @@
         <div>
           <h2 class="text-lg font-bold text-slate-800">Person Transactions &amp; Remaining Balances</h2>
           <p class="text-xs text-slate-500">
-            Right-click any transaction row to Edit or Delete. <strong>Fee</strong> entries are recorded as paid fees (not coming back).
+            Right-click any transaction row to Edit or Delete. <strong>Fee</strong> entries are tracked as paid fees (not coming back).
           </p>
         </div>
         <input
@@ -251,8 +291,8 @@
   <script>
     const STORAGE_KEY = 'finance_portal_transactions_v1';
     const UNDO_STACK_KEY = 'finance_portal_undo_stack_v1';
-    const PERSON_BACKUP_KEY = 'finance_portal_person_backup_v1';
     const CATEGORIES_KEY = 'finance_portal_categories_v1';
+    const FOM_DISMISS_KEY = 'finance_portal_fom_dismissed_v1';
     const DEFAULT_CATEGORIES = [
       'Fee',
       'Groceries',
@@ -295,58 +335,9 @@
           label: label || 'change',
           items: JSON.parse(JSON.stringify(currentItems || []))
         });
-        if (stack.length > 25) stack.shift();
+        if (stack.length > 50) stack.shift();
         localStorage.setItem(UNDO_STACK_KEY, JSON.stringify(stack));
       } catch {}
-    }
-
-    function getPersonBackupMap() {
-      try {
-        const map = JSON.parse(localStorage.getItem(PERSON_BACKUP_KEY));
-        return map && typeof map === 'object' ? map : {};
-      } catch {
-        return {};
-      }
-    }
-
-    function savePersonBackup(personName, personTxs) {
-      const cleanName = (personName || '').trim();
-      if (!cleanName || !Array.isArray(personTxs) || !personTxs.length) return;
-      try {
-        const map = getPersonBackupMap();
-        map[cleanName.toLowerCase()] = JSON.parse(JSON.stringify(personTxs));
-        localStorage.setItem(PERSON_BACKUP_KEY, JSON.stringify(map));
-      } catch {}
-    }
-
-    function undoAllPersonTransactions(personName) {
-      const cleanName = (personName || '').trim();
-      if (!cleanName) return;
-      const key = cleanName.toLowerCase();
-      const allItems = getTransactions();
-      const currentPersonTxs = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() === key);
-      const map = getPersonBackupMap();
-      const backupTxs = Array.isArray(map[key]) ? map[key] : null;
-
-      pushUndoSnapshot(allItems, `undo all ${cleanName} transactions`);
-
-      if (currentPersonTxs.length) {
-        savePersonBackup(cleanName, currentPersonTxs);
-        const remaining = allItems.filter((tx) => (tx.person || '').trim().toLowerCase() !== key);
-        cancelEdit();
-        saveTransactions(remaining, `Undid all ${currentPersonTxs.length} transactions for ${cleanName}`);
-        renderAll();
-        return;
-      }
-
-      if (backupTxs && backupTxs.length) {
-        const existingIds = new Set(allItems.map((tx) => tx.id));
-        const toRestore = backupTxs.filter((tx) => !existingIds.has(tx.id));
-        delete map[key];
-        localStorage.setItem(PERSON_BACKUP_KEY, JSON.stringify(map));
-        saveTransactions([...toRestore, ...allItems], `Restored ${toRestore.length} transactions for ${cleanName}`);
-        renderAll();
-      }
     }
 
     function undoLastChange() {
@@ -355,65 +346,104 @@
       const last = stack.pop();
       localStorage.setItem(UNDO_STACK_KEY, JSON.stringify(stack));
       cancelEdit();
-      saveTransactions(last.items || [], `Undid ${last.label || 'last change'}`);
-      renderAll();
+      saveTransactions(last.items || [], `Undid ${last.label \vert{}\vert{} 'last change'}`); renderAll(); }  function updateUndoUi() { const stack = getUndoStack(); const btn = document.getElementById('undo-btn'); const countEl = document.getElementById('undo-count'); if (countEl) countEl.textContent = String(stack.length); if (btn) btn.disabled = stack.length === 0; }  function openContextMenu(event, txId) { event.preventDefault(); event.stopPropagation(); activeContextTxId = txId;  const menu = document.getElementById('tx-context-menu'); const editBtn = document.getElementById('ctx-edit-btn'); const deleteBtn = document.getElementById('ctx-delete-btn');  editBtn.onclick = () => { const idToEdit = activeContextTxId; closeContextMenu(); if (idToEdit) startEditTx(idToEdit); };  deleteBtn.onclick = () => { const idToDelete = activeContextTxId; closeContextMenu(); if (idToDelete) deleteTx(idToDelete); };  const menuWidth = 150; const menuHeight = 84; const left = Math.min(event.clientX, window.innerWidth - menuWidth - 8); const top = Math.min(event.clientY, window.innerHeight - menuHeight - 8);  menu.style.left = `${Math.max(8, left)}px`;
+      menu.style.top = `${Math.max(8, top)}px`; menu.classList.remove('hidden'); }  function closeContextMenu() { activeContextTxId = null; const menu = document.getElementById('tx-context-menu'); if (menu) menu.classList.add('hidden'); }  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeContextMenu(); });  function getTodayDateString() { const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth() + 1).padStart(2, '0'); const d = String(now.getDate()).padStart(2, '0'); return `${y}-${m}-${d}`;
     }
 
-    function updateUndoUi() {
-      const stack = getUndoStack();
-      const btn = document.getElementById('undo-btn');
-      const countEl = document.getElementById('undo-count');
-      if (countEl) countEl.textContent = String(stack.length);
-      if (btn) btn.disabled = stack.length === 0;
+    function getPreviousMonthKey() {
+      const now = new Date();
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const y = prev.getFullYear();
+      const m = String(prev.getMonth() + 1).padStart(2, '0');
+      return `${y}-${m}`;
     }
 
-    function openContextMenu(event, txId) {
-      event.preventDefault();
-      event.stopPropagation();
-      activeContextTxId = txId;
-
-      const menu = document.getElementById('tx-context-menu');
-      const editBtn = document.getElementById('ctx-edit-btn');
-      const deleteBtn = document.getElementById('ctx-delete-btn');
-
-      editBtn.onclick = () => {
-        const idToEdit = activeContextTxId;
-        closeContextMenu();
-        if (idToEdit) startEditTx(idToEdit);
-      };
-
-      deleteBtn.onclick = () => {
-        const idToDelete = activeContextTxId;
-        closeContextMenu();
-        if (idToDelete) deleteTx(idToDelete);
-      };
-
-      const menuWidth = 150;
-      const menuHeight = 84;
-      const left = Math.min(event.clientX, window.innerWidth - menuWidth - 8);
-      const top = Math.min(event.clientY, window.innerHeight - menuHeight - 8);
-
-      menu.style.left = `${Math.max(8, left)}px`;
-      menu.style.top = `${Math.max(8, top)}px`;
-      menu.classList.remove('hidden');
-    }
-
-    function closeContextMenu() {
-      activeContextTxId = null;
-      const menu = document.getElementById('tx-context-menu');
-      if (menu) menu.classList.add('hidden');
-    }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeContextMenu();
-    });
-
-    function getTodayDateString() {
+    function getCurrentMonthKey() {
       const now = new Date();
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+      return `${y}-${m}`;
+    }
+
+    function dismissFirstOfMonthCard() {
+      try {
+        localStorage.setItem(FOM_DISMISS_KEY, getCurrentMonthKey());
+      } catch {}
+      document.getElementById('first-of-month-card').classList.add('hidden');
+    }
+
+    function renderFirstOfMonthCard(allItems) {
+      const card = document.getElementById('first-of-month-card');
+      if (!card) return;
+
+      const now = new Date();
+      const isFirstDay = now.getDate() === 1;
+      const dismissedMonth = localStorage.getItem(FOM_DISMISS_KEY);
+
+      if (!isFirstDay || dismissedMonth === getCurrentMonthKey() || !allItems.length) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      const prevMonth = getPreviousMonthKey();
+      const prevMonthTxs = allItems.filter((tx) => getMonthKeyFromDateStr(getTxDateStr(tx)) === prevMonth);
+
+      let prevIn = 0;
+      let prevOut = 0;
+      prevMonthTxs.forEach((tx) => {
+        const amt = parseFloat(tx.amount) || 0;
+        if (tx.type === 'incoming') prevIn += amt;
+        else prevOut += amt;
+      });
+
+      document.getElementById('first-month-title').textContent = `Monthly Report Card (${prevMonth})`;
+      document.getElementById('first-month-subtitle').textContent =
+        `Today is the 1st (${getTodayDateString()}). Review ${prevMonth} totals and person balances below.`; document.getElementById('fom-in').textContent = `$${prevIn.toFixed(2)}`;
+      document.getElementById('fom-out').textContent = `$${prevOut.toFixed(2)}`; document.getElementById('fom-net').textContent = `$${(prevIn - prevOut).toFixed(2)}`;
+
+      const byPerson = {};
+      allItems.filter(hasPersonName).forEach((tx) => {
+        const name = tx.person.trim();
+        const key = name.toLowerCase();
+        if (!byPerson[key]) byPerson[key] = { name, txs: [] };
+        byPerson[key].txs.push(tx);
+      });
+
+      const listEl = document.getElementById('fom-person-list');
+      listEl.innerHTML = '';
+      Object.values(byPerson)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach((p) => {
+          const ledger = computePersonMonthlyLedger(p.txs);
+          const feeOnly = isPersonFeeOnly(p.txs);
+          const div = document.createElement('div');
+          div.className = 'bg-slate-50 border rounded-lg p-2.5 flex justify-between items-center';
+          div.innerHTML = `
+            <span class="font-semibold text-slate-800">${escapeHtml(p.name)}</span>
+            <span class="font-bold ${
+              feeOnly
+                ? 'text-slate-700'
+                : ledger.creditToTake > 0
+                ? 'text-emerald-700'
+                : ledger.debitToPay > 0
+                ? 'text-rose-700'
+                : 'text-slate-600'
+            }">
+              ${
+                feeOnly
+                  ? `Paid Fee $${ledger.paidFeeTotal.toFixed(2)}`
+                  : ledger.creditToTake > 0
+                  ? `Credit $${ledger.creditToTake.toFixed(2)}`
+                  : ledger.debitToPay > 0
+                  ? `Debit $${ledger.debitToPay.toFixed(2)}`
+                  : 'Settled $0.00'
+              }
+            </span>
+          `;
+          listEl.appendChild(div);
+        });
+
+      card.classList.remove('hidden');
     }
 
     function setDefaultDateInput() {
@@ -473,52 +503,7 @@
       saveCustomCategoryName(val);
       renderCategoryDropdown(val);
       input.value = '';
-      status.textContent = `Added "${val}"`;
-      setTimeout(() => {
-        status.textContent = '';
-      }, 2500);
-    }
-
-    function getTransactions() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      } catch {
-        return [];
-      }
-    }
-
-    function saveTransactions(items, statusText = 'Saved to browser storage.') {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-        const verify = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        updateUndoUi();
-        if (Array.isArray(verify) && verify.length === items.length) {
-          setSaveStatus(`${statusText} (${new Date().toLocaleTimeString()})`, false);
-          return true;
-        }
-        setSaveStatus('Warning: Could not verify save in browser storage.', true);
-        return false;
-      } catch {
-        setSaveStatus('Error: Browser storage is full or blocked.', true);
-        return false;
-      }
-    }
-
-    function hasPersonName(tx) {
-      return Boolean((tx.person || '').trim());
-    }
-
-    function getTxDateStr(tx) {
-      if (tx.date && /^\d{4}-\d{2}-\d{2}$/.test(tx.date)) {
-        return tx.date;
-      }
-      if (tx.created_at) {
-        const d = new Date(tx.created_at);
-        if (!Number.isNaN(d.getTime())) {
-          const y = d.getFullYear();
-          const m = String(d.getMonth() + 1).padStart(2, '0');
-          const day = String(d.getDate()).padStart(2, '0');
-          return `${y}-${m}-${day}`;
+      status.textContent = `Added "${val}"`; setTimeout(() => { status.textContent = ''; }, 2500); }  function getTransactions() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) \vert{}\vert{} []; } catch { return []; } }  function saveTransactions(items, statusText = 'Saved to browser storage.') { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); const verify = JSON.parse(localStorage.getItem(STORAGE_KEY)); updateUndoUi(); if (Array.isArray(verify) && verify.length === items.length) { setSaveStatus(`${statusText} (${new Date().toLocaleTimeString()})`, false); return true; } setSaveStatus('Warning: Could not verify save in browser storage.', true); return false; } catch { setSaveStatus('Error: Browser storage is full or blocked.', true); return false; } }  function hasPersonName(tx) { return Boolean((tx.person \vert{}\vert{} '').trim()); }  function isPersonFeeOnly(personTxs) { return personTxs.length > 0 && personTxs.every((tx) => isNonRecoverableFee(tx)); }  function getTxDateStr(tx) { if (tx.date && /^\d{4}-\d{2}-\d{2}$/.test(tx.date)) { return tx.date; } if (tx.created_at) { const d = new Date(tx.created_at); if (!Number.isNaN(d.getTime())) { const y = d.getFullYear(); const m = String(d.getMonth() + 1).padStart(2, '0'); const day = String(d.getDate()).padStart(2, '0'); return `${y}-${m}-${day}`;
         }
       }
       return getTodayDateString();
@@ -595,8 +580,7 @@
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td class="p-3 font-medium text-slate-800">${escapeHtml(monthKey)}</td>
-            <td class="p-3 text-right text-emerald-600 font-semibold">$${inc.toFixed(2)}</td>
-            <td class="p-3 text-right text-rose-600 font-semibold">$${out.toFixed(2)}</td>
+            <td class="p-3 text-right text-emerald-600 font-semibold">$${inc.toFixed(2)}</td> <td class="p-3 text-right text-rose-600 font-semibold">$${out.toFixed(2)}</td>
             <td class="p-3 text-right font-bold ${net >= 0 ? 'text-blue-700' : 'text-rose-600'}">$${net.toFixed(2)}</td>
           `;
           reportBody.appendChild(tr);
@@ -613,7 +597,6 @@
         const amt = parseFloat(tx.amount) || 0;
 
         if (isNonRecoverableFee(tx)) {
-          // Fee paid out is a non-recoverable expense, not a credit to collect back
           if (tx.type === 'outgoing') {
             byMonth[mKey].outgoing += amt;
             byMonth[mKey].feePaid += amt;
@@ -703,7 +686,6 @@
     function renderPersonSection(allItems, selectedMonth, selectedMethod) {
       const grid = document.getElementById('person-cards-grid');
       const search = document.getElementById('person-search').value.trim().toLowerCase();
-      const backupMap = getPersonBackupMap();
       grid.innerHTML = '';
 
       const personOnlyItems = allItems.filter(hasPersonName);
@@ -735,9 +717,7 @@
 
       peopleList.forEach((p) => {
         const fullLedger = computePersonMonthlyLedger(p.allTxs);
-        const key = p.name.toLowerCase();
-        const hasBackup = Array.isArray(backupMap[key]) && backupMap[key].length > 0;
-        const allFeePaid = fullLedger.paidFeeTotal > 0 && fullLedger.creditToTake === 0 && fullLedger.debitToPay === 0;
+        const feeOnlyCard = isPersonFeeOnly(p.allTxs);
 
         const matchingTxs = p.allTxs.filter((tx) => {
           const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
@@ -761,13 +741,12 @@
             return `
               <tr>
                 <td class="py-1.5 pr-2 font-medium text-slate-700">${escapeHtml(m.month)}</td>
-                <td class="py-1.5 px-2 text-right text-emerald-600">$${m.incoming.toFixed(2)}</td>
-                <td class="py-1.5 px-2 text-right text-rose-600">$${m.outgoing.toFixed(2)}</td>
+                <td class="py-1.5 px-2 text-right text-emerald-600">$${m.incoming.toFixed(2)}</td> <td class="py-1.5 px-2 text-right text-rose-600">$${m.outgoing.toFixed(2)}</td>
                 <td class="py-1.5 pl-2 text-right font-semibold">
-                  ${m.credit > 0 ? `<span class="text-emerald-700">Credit $${m.credit.toFixed(2)}</span>` : ''}
+                  ${!feeOnlyCard && m.credit > 0 ? `<span class="text-emerald-700">Credit $${m.credit.toFixed(2)}</span>` : ''}
                   ${m.debit > 0 ? `<span class="text-rose-700">Debit $${m.debit.toFixed(2)}</span>` : ''}
-                  ${feeOnlyMonth ? `<span class="text-slate-600">Fee Paid $${m.feePaid.toFixed(2)}</span>` : ''}
-                  ${m.credit === 0 && m.debit === 0 && !feeOnlyMonth ? `<span class="text-slate-500">$0.00</span>` : ''}
+                  ${feeOnlyMonth ? `<span class="text-slate-600">Paid Fee $${m.feePaid.toFixed(2)}</span>` : ''}
+                  ${!feeOnlyCard && m.credit === 0 && m.debit === 0 && !feeOnlyMonth ? `<span class="text-slate-500">$0.00</span>` : ''}
                 </td>
               </tr>
             `;
@@ -800,34 +779,45 @@
           })
           .join('');
 
-        const actionButtonsHtml =
-          fullLedger.creditToTake > 0
-            ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'they_paid')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
-                 ${escapeHtml(p.name)} Paid All ($${fullLedger.creditToTake.toFixed(2)}) — Mark Paid
-               </button>
-               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-                 Undo
-               </button>`
-            : fullLedger.debitToPay > 0
-            ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'i_paid')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
-                 I Paid All ($${fullLedger.debitToPay.toFixed(2)}) — Mark Paid
-               </button>
-               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-                 Undo
-               </button>`
-            : allFeePaid
-            ? `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Paid Fee ($${fullLedger.paidFeeTotal.toFixed(2)})</span>
-               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-                 Undo
-               </button>`
-            : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Settled ($0.00)</span>
-               <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
-                 Undo
-               </button>`;
-
-        const undoAllPersonBtnHtml = `<button type="button" onclick="undoAllPersonTransactions('${escapeHtml(p.name)}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold hover:bg-slate-300">
-            ${hasBackup && !p.allTxs.length ? 'Redo All Person Tx' : 'Undo All Person Tx'}
-          </button>`;
+        // For Fee-only person cards, omit Incoming and Credit (You Take)
+        const summaryBoxesHtml = feeOnlyCard
+          ? `
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-white p-2.5 rounded-lg border">
+                <span class="text-slate-500 block">Outgoing (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
+                <span class="font-bold text-sm text-rose-600">$${shownOutgoing.toFixed(2)}</span> </div> <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200"> <span class="text-rose-800 block font-medium">Paid Fee (Not Coming Back)</span> <span class="font-bold text-sm text-rose-700">$${fullLedger.paidFeeTotal.toFixed(2)}</span>
+              </div>
+            </div>
+          `
+          : `
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-white p-2.5 rounded-lg border">
+                <span class="text-slate-500 block">Incoming (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span> <span class="font-bold text-sm text-emerald-600">$${shownIncoming.toFixed(2)}</span>
+              </div>
+              <div class="bg-white p-2.5 rounded-lg border">
+                <span class="text-slate-500 block">Outgoing (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
+                <span class="font-bold text-sm text-rose-600">$${shownOutgoing.toFixed(2)}</span> </div> <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200"> <span class="text-emerald-800 block font-medium">Credit (You Take)</span> <span class="font-bold text-sm text-emerald-700">$${fullLedger.creditToTake.toFixed(2)}</span>
+              </div>
+              <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200">
+                <span class="text-rose-800 block font-medium">Debit / Paid Fee</span>
+                <span class="font-bold text-sm text-rose-700">$${(fullLedger.debitToPay + fullLedger.paidFeeTotal).toFixed(2)}</span> </div> </div> `;  const actionButtonsHtml = feeOnlyCard ? `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Paid Fee ($${fullLedger.paidFeeTotal.toFixed(2)})</span>`
+          : fullLedger.creditToTake > 0
+          ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'they_paid')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
+               ${escapeHtml(p.name)} Paid All ($${fullLedger.creditToTake.toFixed(2)}) — Mark Paid
+             </button>
+             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+               Undo
+             </button>`
+          : fullLedger.debitToPay > 0
+          ? `<button type="button" onclick="settlePersonBalance('${escapeHtml(p.name)}', 'i_paid')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"> I Paid All ($${fullLedger.debitToPay.toFixed(2)}) — Mark Paid
+             </button>
+             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+               Undo
+             </button>`
+          : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Settled ($0.00)</span>
+             <button type="button" onclick="undoLastChange()" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200">
+               Undo
+             </button>`;
 
         const card = document.createElement('div');
         card.className = 'border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3';
@@ -835,32 +825,14 @@
           <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
             <div>
               <h3 class="font-bold text-base text-slate-900">${escapeHtml(p.name)}</h3>
-              <span class="text-xs text-slate-500">${p.allTxs.length} total ${p.allTxs.length === 1 ? 'entry' : 'entries'}</span>
+              <span class="text-xs text-slate-500">${p.allTxs.length} total${p.allTxs.length === 1 ? 'entry' : 'entries'}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${actionButtonsHtml}
-              ${undoAllPersonBtnHtml}
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="bg-white p-2.5 rounded-lg border">
-              <span class="text-slate-500 block">Incoming (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
-              <span class="font-bold text-sm text-emerald-600">$${shownIncoming.toFixed(2)}</span>
-            </div>
-            <div class="bg-white p-2.5 rounded-lg border">
-              <span class="text-slate-500 block">Outgoing (${selectedMonth === 'all' ? 'All' : escapeHtml(selectedMonth)})</span>
-              <span class="font-bold text-sm text-rose-600">$${shownOutgoing.toFixed(2)}</span>
-            </div>
-            <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-              <span class="text-emerald-800 block font-medium">Credit (You Take)</span>
-              <span class="font-bold text-sm text-emerald-700">$${fullLedger.creditToTake.toFixed(2)}</span>
-            </div>
-            <div class="bg-rose-50 p-2.5 rounded-lg border border-rose-200">
-              <span class="text-rose-800 block font-medium">Debit / Paid Fee</span>
-              <span class="font-bold text-sm text-rose-700">$${(fullLedger.debitToPay + fullLedger.paidFeeTotal).toFixed(2)}</span>
-            </div>
-          </div>
+          ${summaryBoxesHtml}
 
           <div class="bg-white rounded-lg border p-2.5">
             <p class="text-xs font-semibold text-slate-600 mb-1.5">Monthly Carry-Forward Report</p>
@@ -905,6 +877,8 @@
       updateUndoUi();
 
       const allItems = getTransactions();
+      renderFirstOfMonthCard(allItems);
+
       const generalItems = allItems.filter((tx) => !hasPersonName(tx));
       const personItems = allItems.filter(hasPersonName);
 
@@ -956,12 +930,9 @@
       });
 
       const suffix = selectedMonth === 'all' ? 'Total' : selectedMonth;
-      document.getElementById('label-in').textContent = `${suffix} Incoming`;
-      document.getElementById('label-out').textContent = `${suffix} Outgoing`;
-      document.getElementById('label-net').textContent = `${suffix} Net Balance`;
-      document.getElementById('total-in').textContent = `$${totalIn.toFixed(2)}`;
-      document.getElementById('total-out').textContent = `$${totalOut.toFixed(2)}`;
-      document.getElementById('net-balance').textContent = `$${(totalIn - totalOut).toFixed(2)}`;
+      document.getElementById('label-in').textContent = `${suffix} Incoming`; document.getElementById('label-out').textContent = `${suffix} Outgoing`;
+      document.getElementById('label-net').textContent = `${suffix} Net Balance`; document.getElementById('total-in').textContent = `$${totalIn.toFixed(2)}`;
+      document.getElementById('total-out').textContent = `$${totalOut.toFixed(2)}`; document.getElementById('net-balance').textContent = `$${(totalIn - totalOut).toFixed(2)}`;
 
       const tbody = document.getElementById('tx-list');
       tbody.innerHTML = '';
@@ -984,181 +955,4 @@
         tr.title = 'Right-click to Edit or Delete';
         tr.className = 'cursor-context-menu hover:bg-slate-50';
         tr.innerHTML = `
-          <td class="p-3 whitespace-nowrap">${escapeHtml(formatDisplayDate(dateStr))}</td>
-          <td class="p-3 capitalize font-medium whitespace-nowrap ${tx.type === 'incoming' ? 'text-emerald-600' : 'text-rose-600'}">${tx.type}</td>
-          <td class="p-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${escapeHtml(method)}</span></td>
-          <td class="p-3">${escapeHtml(tx.category || 'Other')}</td>
-          <td class="p-3 text-slate-500">${escapeHtml(tx.description || '-')}</td>
-          <td class="p-3 text-right font-semibold whitespace-nowrap">$${amt.toFixed(2)}</td>
-        `;
-        tbody.appendChild(tr);
-      });
-
-      renderPersonSection(allItems, selectedMonth, selectedMethod);
-    }
-
-    function startEditTx(id) {
-      const tx = getTransactions().find((item) => item.id === id);
-      if (!tx) return;
-
-      document.getElementById('edit-tx-id').value = tx.id;
-      document.getElementById('tx-date').value = getTxDateStr(tx);
-      document.getElementById('type').value = tx.type === 'incoming' ? 'incoming' : 'outgoing';
-      document.getElementById('payment-method').value = tx.method || 'E-Transfer';
-      saveCustomCategoryName(tx.category || 'Other');
-      renderCategoryDropdown(tx.category || 'Other');
-      document.getElementById('person').value = tx.person || '';
-      document.getElementById('amount').value = parseFloat(tx.amount) || '';
-      document.getElementById('description').value = tx.description || '';
-
-      document.getElementById('form-title').textContent = tx.person
-        ? `Edit Person Transaction (${tx.person})`
-        : 'Edit Transaction';
-      document.getElementById('submit-tx-btn').textContent = 'Update Entry';
-      document.getElementById('cancel-edit-btn').classList.remove('hidden');
-      document.getElementById('form-title').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-
-    function cancelEdit() {
-      document.getElementById('edit-tx-id').value = '';
-      document.getElementById('person').value = '';
-      document.getElementById('amount').value = '';
-      document.getElementById('description').value = '';
-      document.getElementById('form-title').textContent = 'Add Transaction';
-      document.getElementById('submit-tx-btn').textContent = 'Add Entry';
-      document.getElementById('cancel-edit-btn').classList.add('hidden');
-    }
-
-    function saveTransactionForm(e) {
-      e.preventDefault();
-      const editId = document.getElementById('edit-tx-id').value;
-      const chosenDate = document.getElementById('tx-date').value || getTodayDateString();
-      const chosenType = document.getElementById('type').value;
-      const chosenMethod = document.getElementById('payment-method').value;
-      const chosenCategory = document.getElementById('category').value.trim() || 'Other';
-      const chosenPerson = document.getElementById('person').value.trim();
-      const chosenAmount = parseFloat(document.getElementById('amount').value);
-      const chosenNote = document.getElementById('description').value.trim();
-
-      saveCustomCategoryName(chosenCategory);
-      const items = getTransactions();
-
-      if (editId) {
-        pushUndoSnapshot(items, 'edit transaction');
-        const updated = items.map((tx) =>
-          tx.id === editId
-            ? {
-                ...tx,
-                date: chosenDate,
-                type: chosenType,
-                method: chosenMethod,
-                category: chosenCategory,
-                person: chosenPerson,
-                amount: chosenAmount,
-                description: chosenNote
-              }
-            : tx
-        );
-        saveTransactions(
-          updated,
-          chosenPerson ? `Updated & saved entry under ${chosenPerson}` : 'Updated & saved transaction'
-        );
-        cancelEdit();
-      } else {
-        pushUndoSnapshot(items, 'add transaction');
-        items.unshift({
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-          date: chosenDate,
-          type: chosenType,
-          method: chosenMethod,
-          category: chosenCategory,
-          person: chosenPerson,
-          amount: chosenAmount,
-          description: chosenNote,
-          created_at: new Date().toISOString()
-        });
-        saveTransactions(
-          items,
-          chosenPerson
-            ? `Added & saved directly to ${chosenPerson}'s section`
-            : 'Added & saved to All Transactions'
-        );
-        document.getElementById('person').value = '';
-        document.getElementById('amount').value = '';
-        document.getElementById('description').value = '';
-      }
-
-      renderCategoryDropdown(chosenCategory);
-      renderAll();
-    }
-
-    function deleteTx(id) {
-      const items = getTransactions();
-      pushUndoSnapshot(items, 'delete transaction');
-
-      const editId = document.getElementById('edit-tx-id').value;
-      if (editId === id) {
-        cancelEdit();
-      }
-      const filtered = items.filter((tx) => tx.id !== id);
-      saveTransactions(filtered, 'Deleted transaction from storage');
-      renderAll();
-    }
-
-    function clearAllData() {
-      const items = getTransactions();
-      if (confirm('Delete all saved transactions from this browser?')) {
-        pushUndoSnapshot(items, 'clear all transactions');
-        localStorage.removeItem(STORAGE_KEY);
-        cancelEdit();
-        updateUndoUi();
-        setSaveStatus('All transactions cleared (click Undo to restore).', false);
-        renderAll();
-      }
-    }
-
-    function downloadCsv() {
-      const allItems = getTransactions();
-      const selectedMonth = document.getElementById('month-filter').value;
-      const selectedMethod = document.getElementById('method-filter').value;
-
-      const rows = allItems.filter((tx) => {
-        const monthMatch = selectedMonth === 'all' || getMonthKeyFromDateStr(getTxDateStr(tx)) === selectedMonth;
-        const methodMatch = selectedMethod === 'all' || (tx.method || 'E-Transfer') === selectedMethod;
-        return monthMatch && methodMatch;
-      });
-
-      const headers = ['Month', 'Date', 'Type', 'Method', 'Category', 'Person', 'Note', 'Amount'];
-      const csvLines = [
-        headers.join(','),
-        ...rows.map((tx) => {
-          const dateStr = getTxDateStr(tx);
-          const month = getMonthKeyFromDateStr(dateStr);
-          const amt = (parseFloat(tx.amount) || 0).toFixed(2);
-          const fields = [
-            month,
-            dateStr,
-            tx.type,
-            tx.method || 'E-Transfer',
-            tx.category || 'Other',
-            tx.person || '',
-            tx.description || '',
-            amt
-          ];
-          return fields.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
-        })
-      ];
-
-      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `finance-report-${selectedMonth}-${selectedMethod}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    renderAll();
-  </script>
-</body>
-</html>
+          <td class="p-3 whitespace-
